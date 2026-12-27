@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import secrets
 import time
 import uuid
 from collections.abc import AsyncGenerator
@@ -25,8 +26,8 @@ from fastapi import (
     WebSocketDisconnect,
     status,
 )
-from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, ValidationError
 
@@ -238,6 +239,8 @@ def create_app(
     async def security_and_limits_middleware(request: Request, call_next: Any) -> Response:
         # Check payload size limit (1MB max body limit)
         content_length = request.headers.get("content-length")
+        if content_length and (not content_length.isdecimal() or len(content_length) > 12):
+            return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"})
         if content_length and int(content_length) > 1_048_576:
             return JSONResponse(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -272,13 +275,10 @@ def create_app(
 
     # CORS configuration
     cors_origins = config.server.cors_origins
-    allow_creds = True
-    if "*" in cors_origins:
-        allow_creds = False
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,
-        allow_credentials=allow_creds,
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -288,15 +288,11 @@ def create_app(
         request: Request,
         auth: HTTPAuthorizationCredentials | None = Security(security),  # noqa: B008
     ) -> str:
-        expected_token = os.environ.get("ROBOFLEET_TOKEN", config.server.auth_token)
+        expected_token = os.environ.get("ROBOFLEET_TOKEN", "").strip()
 
         # Check Authorization header
-        if auth and auth.credentials and auth.credentials == expected_token:
+        if expected_token and auth and secrets.compare_digest(auth.credentials.encode(), expected_token.encode()):
             return auth.credentials
-
-        # Fallback check query param 'token'
-        if request and request.query_params.get("token") == expected_token:
-            return str(request.query_params["token"])
 
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -357,8 +353,9 @@ def create_app(
     # Diagnostics Endpoint (P7-A6)
     @app.get("/api/diagnostics")
     async def get_diagnostics() -> dict[str, Any]:
-        import psutil  # type: ignore[import-untyped]
         import sys
+
+        import psutil  # type: ignore[import-untyped]
         proc = psutil.Process()
         mem_mb = proc.memory_info().rss / (1024 * 1024)
         return {
@@ -786,16 +783,7 @@ def create_app(
             probe_cfg.provider_type.strip().lower(),
             probe_provider.current_profile_key,
         }
-        existing_key = ""
-        for k in (
-            orchestrator.ai_provider.current_profile_key,
-            orchestrator.brain_config.cloud.provider_type.strip().lower(),
-            *profile_keys,
-        ):
-            existing_key = orchestrator.credential_store.get_key(k)
-            if existing_key:
-                break
-
+        existing_key = orchestrator.credential_store.get_key(probe_provider.current_profile_key, env_vars=())
         secret_to_use = (
             req_obj.api_key.strip()
             if req_obj.api_key and req_obj.api_key.strip()
@@ -1065,8 +1053,14 @@ def create_app(
     @app.websocket("/ws")
     async def websocket_endpoint(ws: WebSocket) -> None:
         token = ws.query_params.get("token") or ws.headers.get("authorization", "").replace("Bearer ", "")
-        expected_token = os.environ.get("ROBOFLEET_TOKEN", config.server.auth_token)
-        if token and token != expected_token:
+        expected_token = os.environ.get("ROBOFLEET_TOKEN", "").strip()
+        origin = ws.headers.get("origin")
+        same_origin = f"{'https' if ws.url.scheme == 'wss' else 'http'}://{ws.url.netloc}"
+        # Read-only telemetry. Browsers must come from this host or an explicit origin.
+        if origin and origin != same_origin and origin not in cors_origins:
+            await ws.close(code=4003, reason="Origin denied")
+            return
+        if token and not secrets.compare_digest(token.encode(), expected_token.encode()):
             await ws.close(code=4001, reason="Unauthorized")
             return
         client_id = f"client-{uuid.uuid4().hex[:8]}"

@@ -7,10 +7,13 @@ import type {
 } from "../types/generated";
 
 const API_BASE = "/api";
-const DEFAULT_TOKEN = "secret-robofleet-token";
+let controlToken = "";
+export function setControlToken(value: string) {
+  controlToken = value.trim();
+}
 
 function getAuthHeader(): Record<string, string> {
-  const token = localStorage.getItem("ROBOFLEET_TOKEN") || DEFAULT_TOKEN;
+  const token = controlToken;
   return {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",

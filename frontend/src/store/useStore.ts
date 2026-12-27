@@ -164,13 +164,8 @@ let globalState: StoreState = {
   lastSeq: 0,
   isPaused: false,
   speedMultiplier: 1.0,
-  theme: (typeof localStorage !== "undefined" && (localStorage.getItem("ROBOFLEET_THEME") as any)) || "light",
-  activeWorkspaceView:
-    (typeof localStorage !== "undefined" &&
-      (["2d", "3d", "split"].includes(localStorage.getItem("ROBOFLEET_VIEW_MODE") || "")
-        ? (localStorage.getItem("ROBOFLEET_VIEW_MODE") as "2d" | "3d" | "split")
-        : "split")) ||
-    "split",
+  theme: "dark",
+  activeWorkspaceView: "split",
   selectedRobotId: null,
   focusedCoord: null,
   selectedOrderId: null,
@@ -188,12 +183,7 @@ let globalState: StoreState = {
     showCongestion: false,
   },
   environmentDisclosure: null,
-  viewMode:
-    (typeof localStorage !== "undefined" &&
-      (["2d", "3d", "split"].includes(localStorage.getItem("ROBOFLEET_VIEW_MODE") || "")
-        ? (localStorage.getItem("ROBOFLEET_VIEW_MODE") as "2d" | "3d" | "split")
-        : "split")) ||
-    "split",
+  viewMode: "split",
   cameraMode: "orbit",
   lightingPreset: "daylight",
   qualityTier: "high",
@@ -252,17 +242,11 @@ function notify() {
 
 export function updateStore(updater: (prev: StoreState) => StoreState) {
   globalState = updater(globalState);
-  if (typeof localStorage !== "undefined" && globalState.viewMode) {
-    localStorage.setItem("ROBOFLEET_VIEW_MODE", globalState.viewMode);
-  }
   notify();
 }
 
 export function setStore(patch: Partial<StoreState>) {
   globalState = { ...globalState, ...patch };
-  if (patch.viewMode && typeof localStorage !== "undefined") {
-    localStorage.setItem("ROBOFLEET_VIEW_MODE", patch.viewMode);
-  }
   notify();
 }
 
@@ -453,10 +437,7 @@ export function useWebSocketConnection() {
     function connect() {
       const loc = window.location;
       const protocol = loc.protocol === "https:" ? "wss:" : "ws:";
-      const host = loc.hostname || "localhost";
-      const port = loc.port === "5173" ? "8000" : loc.port || "8000";
-      const token = localStorage.getItem("ROBOFLEET_TOKEN") || "secret-robofleet-token";
-      const wsUrl = `${protocol}//${host}:${port}/ws?token=${encodeURIComponent(token)}`;
+      const wsUrl = `${protocol}//${loc.host}/ws`;
 
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;

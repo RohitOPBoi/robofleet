@@ -11,8 +11,8 @@ Verifies server resilience under:
 from __future__ import annotations
 
 import json
-import pytest
 
+import pytest
 from robofleet.api.app import create_app
 from robofleet.catalogue.generator import generate_catalogue
 from robofleet.catalogue.slotting import slot_inventory
@@ -23,7 +23,12 @@ from robofleet.sim.pacer import SimulationPacer
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-AUTH_TOKEN = "secret-robofleet-token"
+AUTH_TOKEN = "protocol-fixture"
+
+
+@pytest.fixture(autouse=True)
+def control_env(monkeypatch):
+    monkeypatch.setenv("ROBOFLEET_TOKEN", AUTH_TOKEN)
 
 
 def build_test_app():

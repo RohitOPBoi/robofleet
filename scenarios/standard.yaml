@@ -57,8 +57,7 @@ server:
   host: 127.0.0.1
   port: 8000
   delta_hz: 10.0
-  auth_token: secret-robofleet-token
-  cors_origins: ["*"]
+  cors_origins: []
 
 verification:
   enabled: true

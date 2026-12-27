@@ -13,7 +13,6 @@ from http import HTTPStatus
 from typing import Any, Literal
 
 import httpx
-
 from robofleet.brain.credentials import SecretCredentialStore
 from robofleet.brain.prompt_builder import build_decision_messages
 from robofleet.brain.providers.base import (
@@ -64,7 +63,7 @@ class AnthropicProvider(CircuitBreakerMixin):
         self.retry_count = retry_count
         self.fallback_policy: Literal["heuristic", "safe_wait"] = fallback_policy
         self.credential_store = credential_store or SecretCredentialStore()
-        self.profile_key = profile_key
+        self._profile_key = profile_key
         if self._explicit_api_key:
             self.credential_store.set_key(self.profile_key, self._explicit_api_key)
 
@@ -85,11 +84,16 @@ class AnthropicProvider(CircuitBreakerMixin):
         self.circuit_threshold = cfg.circuit_threshold
         self.circuit_cooldown_s = cfg.circuit_cooldown_s
 
+    @property
+    def profile_key(self) -> str:
+        if self.base_url == "https://api.anthropic.com":
+            return self._profile_key
+        return f"{self.base_url.encode().hex()}:{self._profile_key}"
+
     def _resolve_api_key(self) -> str:
         return self.credential_store.get_key(
             self.profile_key,
-            env_vars=("ANTHROPIC_API_KEY", "ROBOFLEET_AI_API_KEY"),
-            explicit_fallback=self._explicit_api_key,
+            env_vars=("ANTHROPIC_API_KEY", "ROBOFLEET_AI_API_KEY") if self.base_url == "https://api.anthropic.com" else (),
         )
 
     def _messages_url(self) -> str:

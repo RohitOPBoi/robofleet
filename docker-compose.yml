@@ -7,11 +7,11 @@ services:
       dockerfile: Dockerfile
     container_name: robofleet-command-centre
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       - ROBOFLEET_HOST=0.0.0.0
       - ROBOFLEET_PORT=8000
-      - ROBOFLEET_TOKEN=secret-robofleet-token
+      - ROBOFLEET_TOKEN=${ROBOFLEET_TOKEN:?Set a private control token}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
       interval: 10s

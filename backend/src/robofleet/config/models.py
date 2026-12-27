@@ -178,10 +178,10 @@ class ServerConfig(BaseModel):
         default=10.0, ge=1.0, le=50.0, description="WebSocket delta streaming frequency in Hz"
     )
     auth_token: str = Field(
-        default="secret-robofleet-token", description="Bearer token for control channel"
+        default="", description="Reserved for compatibility. Set ROBOFLEET_TOKEN in the environment."
     )
     cors_origins: list[str] = Field(
-        default_factory=lambda: ["*"], description="Allowed CORS origins"
+        default_factory=list, description="Allowed CORS origins"
     )
 
 

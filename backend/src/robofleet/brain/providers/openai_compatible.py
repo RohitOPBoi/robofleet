@@ -73,7 +73,7 @@ class OpenAICompatibleProvider(CircuitBreakerMixin):
 
     @property
     def profile_key(self) -> str:
-        return f"openai_compatible:{self.provider_label.lower().replace(' ', '_')}"
+        return f"{self.base_url.encode().hex()}:openai_compatible:{self.provider_label.lower().replace(' ', '_')}"
 
     def apply_config(self, cfg: AICloudConfig) -> None:
         self.provider_label = cfg.provider_label or "OpenAI"
@@ -95,8 +95,7 @@ class OpenAICompatibleProvider(CircuitBreakerMixin):
         preset = resolve_preset(self.provider_label)
         return self.credential_store.get_key(
             self.profile_key,
-            env_vars=preset.env_var_names,
-            explicit_fallback=self._explicit_api_key,
+            env_vars=preset.env_var_names if self.base_url == preset.default_base_url.rstrip("/") else (),
         )
 
     def _headers(self, api_key: str) -> dict[str, str]:

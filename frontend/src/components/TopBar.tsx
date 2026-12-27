@@ -18,6 +18,7 @@ import {
   ZapOff,
 } from "lucide-react";
 import {
+  setControlToken,
   pauseSimulation,
   restartSimulation,
   resumeSimulation,
@@ -32,6 +33,8 @@ import { setStore, useStore } from "../store/useStore";
 
 export const TopBar: React.FC = () => {
   const store = useStore();
+  const access = React.useRef<HTMLDialogElement>(null);
+  const [hasToken, setHasToken] = useState(false);
   const {
     activeWorkspaceView,
     alerts,
@@ -134,9 +137,6 @@ export const TopBar: React.FC = () => {
   const toggleTheme = () => {
     const nextTheme = theme === "dark" ? "light" : "dark";
     setStore({ theme: nextTheme });
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem("ROBOFLEET_THEME", nextTheme);
-    }
     if (nextTheme === "light") {
       document.documentElement.classList.remove("dark");
       document.documentElement.classList.add("light");
@@ -185,8 +185,24 @@ export const TopBar: React.FC = () => {
         </button>
 
         <div className="min-w-0 flex flex-col justify-center">
+          <dialog ref={access} className="rounded-2xl p-6 shadow-xl bg-[var(--studio-surface-modal)] text-[var(--studio-text-primary)] backdrop:bg-black/50" onClose={event => event.currentTarget.querySelector("form")?.reset()}>
+            <form method="dialog" className="grid gap-4" onSubmit={event => {
+              const value = String(new FormData(event.currentTarget).get("access") || "").trim();
+              setControlToken(value);
+              setHasToken(Boolean(value));
+            }}>
+              <label className="grid gap-2">Control token
+                <input name="access" type="password" autoComplete="off" className="p-2 border rounded-lg bg-transparent" autoFocus />
+              </label>
+              <p>Use the server’s ROBOFLEET_TOKEN. Leave blank to forget it.</p>
+              <div className="flex justify-end gap-5">
+                <button type="button" onClick={() => access.current?.close()}>Cancel</button>
+                <button className="font-bold">Apply</button>
+              </div>
+            </form>
+          </dialog>
           <h1 className="text-[14px] xl:text-[15px] font-semibold tracking-tight text-[var(--studio-text-primary)] leading-tight whitespace-nowrap">
-            RoboFleet<span className="hidden 2xl:inline"> Studio</span>
+            <a href="#story">RoboFleet</a> <button onClick={() => access.current?.showModal()} className="underline text-xs">{hasToken ? "Token set" : "Set token"}</button>
           </h1>
           <p className="text-[11px] text-[var(--studio-text-muted)] leading-tight whitespace-nowrap font-normal tabular-nums">
             <span>{scenarioBase}</span>

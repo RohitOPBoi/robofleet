@@ -26,7 +26,7 @@ def scan_file(path: Path) -> list[tuple[str, int, str]]:
         content = path.read_text(encoding="utf-8", errors="ignore")
         for line_num, line in enumerate(content.splitlines(), start=1):
             # Skip test mock tokens and config placeholders
-            if any(k in line for k in ("secret-robofleet-token", "ROBOFLEET_TOKEN", "mock", "example", "placeholder")):
+            if any(k in line for k in ("ROBOFLEET_TOKEN", "mock", "example", "placeholder")):
                 continue
             for pattern, desc in SECRET_PATTERNS:
                 if re.search(pattern, line):
@@ -60,7 +60,7 @@ def scan_git_history() -> list[str]:
         for line in res.stdout.splitlines():
             if line.startswith("+"):
                 line_content = line[1:].strip()
-                if any(k in line_content for k in ("secret-robofleet-token", "mock", "example", "placeholder")):
+                if any(k in line_content for k in ("mock", "example", "placeholder")):
                     continue
                 for pattern, desc in SECRET_PATTERNS:
                     if re.search(pattern, line_content):

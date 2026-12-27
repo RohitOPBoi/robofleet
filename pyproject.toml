@@ -29,6 +29,7 @@ dev = [
     "types-pyyaml>=6.0.12.20240311",
     "matplotlib>=3.8.0",
     "psutil>=5.9.0",
+    "playwright>=1.66.1",
 ]
 
 [tool.hatch.build.targets.wheel]
