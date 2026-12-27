@@ -262,6 +262,9 @@ class MissionOrchestrator:
             self.credential_store.clear_key(profile)
         if api_key is not None and api_key.strip():
             self.credential_store.set_key(profile, api_key.strip())
+            adapter = self.ai_provider.get_active_adapter()
+            if hasattr(adapter, "reset_circuit"):
+                adapter.reset_circuit()
 
     def update_local_llm_config(self, cfg: LocalLLMConfig | dict[str, Any]) -> None:
         """Apply updated Local Ollama configuration."""

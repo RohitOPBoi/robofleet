@@ -52,7 +52,7 @@ At 10 Hz (configurable via `server.delta_hz`), the server broadcasts coalesced d
 - `GET /api/runs`: Lists saved deterministic run records.
 
 ### 3.2 Token-Gated Control Channel
-All state-modifying endpoints require Bearer authentication via header `Authorization: Bearer <ROBOFLEET_TOKEN>` or query parameter `?token=<ROBOFLEET_TOKEN>`:
+State-changing HTTP endpoints require an Authorization header with a Bearer token matching ROBOFLEET_TOKEN. An unset or blank environment variable disables control. The read-only WebSocket uses an origin check for browsers.
 - `POST /api/control/pause`: Pauses wall-clock simulation loop.
 - `POST /api/control/resume`: Resumes wall-clock simulation loop.
 - `POST /api/control/speed`: Sets speed multiplier (`0.1x` to `20.0x`). Payload: `{"multiplier": 2.5}`.
