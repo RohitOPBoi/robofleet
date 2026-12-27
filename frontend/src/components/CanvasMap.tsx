@@ -397,7 +397,6 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
         const cssW = canvas.clientWidth;
         const cssH = canvas.clientHeight;
         if (cssW <= 0 || cssH <= 0 || !curLayout) {
-          animationFrameId = requestAnimationFrame(render);
           return;
         }
 
@@ -416,7 +415,7 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
         const curZoom = zoomRef.current;
 
         // Warm studio porcelain / espresso backdrop
-        ctx.fillStyle = isLight ? "#FAF5F0" : "#140F0D";
+        ctx.fillStyle = isLight ? "#FAF5F0" : "#101D38";
         ctx.fillRect(0, 0, cssW, cssH);
 
         ctx.save();
@@ -431,7 +430,7 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
             const px = x * curZoom;
             const py = y * curZoom;
 
-            ctx.fillStyle = isLight ? "#FFFBF8" : "#1C1512";
+            ctx.fillStyle = isLight ? "#FFFBF8" : "#162948";
             ctx.fillRect(px, py, curZoom, curZoom);
             ctx.strokeRect(px, py, curZoom, curZoom);
           }
@@ -461,8 +460,8 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
           }
 
           if (ctype === "SHELF") {
-            let rackFill = isLight ? "#E8DDD3" : "#2A201B";
-            let rackBorder = isLight ? "#B8A596" : "#524036";
+            let rackFill = isLight ? "#E8DDD3" : "#28416A";
+            let rackBorder = isLight ? "#B8A596" : "#55729C";
             if (cell.zone === "CHILLED") {
               rackFill = isLight ? "#DBEAFE" : "#172554";
               rackBorder = isLight ? "#3B82F6" : "#60A5FA";
@@ -483,14 +482,14 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
             ctx.lineTo(px + curZoom - pad, py + curZoom / 2);
             ctx.stroke();
           } else if (ctype === "WALL") {
-            ctx.fillStyle = isLight ? "#CBB8A9" : "#241B16";
-            ctx.strokeStyle = isLight ? "#9C8677" : "#4A3A31";
+            ctx.fillStyle = isLight ? "#CBB8A9" : "#213657";
+            ctx.strokeStyle = isLight ? "#9C8677" : "#4A6A92";
             ctx.lineWidth = 1.5;
             ctx.fillRect(px, py, curZoom, curZoom);
             ctx.strokeRect(px, py, curZoom, curZoom);
           } else if (ctype === "DISPATCH") {
             ctx.fillStyle = isLight ? "rgba(217, 83, 59, 0.14)" : "rgba(232, 116, 84, 0.18)";
-            ctx.strokeStyle = isLight ? "#C2412A" : "#E87454";
+            ctx.strokeStyle = isLight ? "#C2412A" : "#FF994C";
             ctx.lineWidth = 1.2;
             ctx.fillRect(px + pad, py + pad, curZoom - 2 * pad, curZoom - 2 * pad);
             ctx.strokeRect(px + pad, py + pad, curZoom - 2 * pad, curZoom - 2 * pad);
@@ -538,7 +537,7 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
                 py + curZoom / 2,
                 Math.max(7, curZoom * 0.22),
                 isLight ? "rgba(255, 251, 248, 0.90)" : "rgba(20, 15, 13, 0.84)",
-                isLight ? "#4A3A31" : "#E6D8CC"
+                isLight ? "#4A6A92" : "#FFF1D5"
               );
             }
           }
@@ -694,7 +693,7 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
 
             ctx.save();
             ctx.setLineDash([4, 4]);
-            ctx.strokeStyle = isLight ? "#D9533B" : "#E87454";
+            ctx.strokeStyle = isLight ? "#D9533B" : "#FF994C";
             ctx.lineWidth = 1.8;
             ctx.beginPath();
             ctx.moveTo(scx, scy);
@@ -722,20 +721,20 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
           } else if (r.state === "FAULTED" || r.state === "EMERGENCY_STOPPED") {
             amrBorder = isLight ? "#B93829" : "#F87171";
           } else if (String(r.state).includes("PICK") || String(r.state).includes("DROP") || r.current_task_id) {
-            amrBorder = isLight ? "#D9533B" : "#E87454";
+            amrBorder = isLight ? "#D9533B" : "#FF994C";
           }
 
           // Crisp selection reticle (no neon glow)
           if (isSelected) {
             ctx.beginPath();
             ctx.arc(cx, cy, radius + 5, 0, 2 * Math.PI);
-            ctx.strokeStyle = isLight ? "#241B16" : "#FAF3EE";
+            ctx.strokeStyle = isLight ? "#213657" : "#FAF3EE";
             ctx.lineWidth = 2.4;
             ctx.stroke();
 
             ctx.beginPath();
             ctx.arc(cx, cy, radius + 3.2, 0, 2 * Math.PI);
-            ctx.strokeStyle = isLight ? "#D9533B" : "#E87454";
+            ctx.strokeStyle = isLight ? "#D9533B" : "#FF994C";
             ctx.lineWidth = 1.6;
             ctx.stroke();
           }
@@ -752,7 +751,7 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
           // AMR Outer Chassis
           ctx.beginPath();
           ctx.arc(cx, cy, radius, 0, 2 * Math.PI);
-          ctx.fillStyle = isLight ? "#241B16" : "#2E231D";
+          ctx.fillStyle = isLight ? "#213657" : "#2E231D";
           ctx.fill();
           ctx.strokeStyle = amrBorder;
           ctx.lineWidth = 2;
@@ -791,7 +790,7 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
           if (r.current_task_id) {
             const bx = cx + radius * 0.55;
             const by = cy - radius * 0.55;
-            ctx.fillStyle = "#E87454";
+            ctx.fillStyle = "#FF994C";
             ctx.fillRect(bx - 3.5, by - 3.5, 7, 7);
             ctx.strokeStyle = "#FFFBF8";
             ctx.lineWidth = 1;
@@ -808,7 +807,7 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
               cy - radius - 8,
               Math.max(8.5, Math.min(11, curZoom * 0.25)),
               isLight ? "rgba(255, 251, 248, 0.92)" : "rgba(20, 15, 13, 0.88)",
-              isLight ? "#241B16" : "#FAF3EE",
+              isLight ? "#213657" : "#FAF3EE",
               isLight ? "rgba(72, 46, 32, 0.20)" : "rgba(255, 236, 224, 0.18)"
             );
           }
@@ -854,8 +853,15 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
       }
     };
 
-    animationFrameId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(animationFrameId);
+    const observer = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(animationFrameId);
+      if (entry.isIntersecting) animationFrameId = requestAnimationFrame(render);
+    });
+    observer.observe(canvas);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(animationFrameId);
+    };
   }, []);
 
   const zoomPercent = Math.round((zoom / 32) * 100);
@@ -870,14 +876,14 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
       className={`relative flex-1 h-full w-full overflow-hidden select-none ${
         isDragging ? "cursor-grabbing" : "cursor-grab"
       }`}
-      style={{ backgroundColor: theme === "light" ? "#FAF5F0" : "#140F0D" }}
+      style={{ backgroundColor: theme === "light" ? "#FAF5F0" : "#101D38" }}
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
       onMouseLeave={handleMouseLeave}
       onClick={handleClick}
     >
-      <canvas ref={canvasRef} className="w-full h-full block" />
+      <canvas aria-label="Warehouse map. Use the order board and activity drawers for order and robot details." ref={canvasRef} className="w-full h-full block" />
 
       {/* Compact Studio Legend Pill (hidden in compact Overview embed) */}
       {!compact && (
@@ -891,7 +897,7 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
             <span>Ready</span>
           </span>
           <span className="inline-flex items-center gap-1.5 text-[var(--studio-text-secondary)]">
-            <span className="w-2 h-2 rounded-full bg-[#D9533B] dark:bg-[#E87454]" />
+            <span className="w-2 h-2 rounded-full bg-[#D9533B] dark:bg-[#FF994C]" />
             <span>Task</span>
           </span>
           <span className="inline-flex items-center gap-1.5 text-[var(--studio-text-secondary)]">
@@ -921,7 +927,7 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
           }}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono font-semibold text-[#B83B24] dark:text-[#E87454] tabular-nums">
+            <span className="font-mono font-semibold text-[#B83B24] dark:text-[#FF994C] tabular-nums">
               {hoveredRobot.id}
             </span>
             <span
@@ -945,7 +951,7 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
               ({hoveredRobot.coord?.x ?? 0}, {hoveredRobot.coord?.y ?? 0})
             </span>
             {hoveredRobot.current_task_id && (
-              <span className="inline-flex items-center gap-1 text-[#B83B24] dark:text-[#E87454] font-medium font-sans">
+              <span className="inline-flex items-center gap-1 text-[#B83B24] dark:text-[#FF994C] font-medium font-sans">
                 <Package className="w-3 h-3" strokeWidth={1.5} />
                 <span>Tote</span>
               </span>
@@ -957,7 +963,7 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
       {/* Translucent Studio Floating HUD Controls (hidden in compact Overview embed) */}
       {!compact && (
         <div
-          className="absolute bottom-3 left-3 z-20 studio-card studio-enter rounded-2xl p-1.5 flex items-center gap-1.5 text-xs max-w-[calc(100%-1.5rem)]"
+          className="absolute bottom-3 left-3 z-20 overflow-x-auto studio-card studio-enter rounded-2xl p-1.5 flex items-center gap-1.5 text-xs max-w-[calc(100%-1.5rem)]"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
@@ -1126,10 +1132,10 @@ export const CanvasMap: React.FC<CanvasMapProps> = ({ compact = false }) => {
               borderColor: "rgba(185, 56, 41, 0.45)",
             }}
           >
-            <ShieldAlert className="w-4 h-4 text-[#B83B24] dark:text-[#E87454] shrink-0" strokeWidth={1.5} />
+            <ShieldAlert className="w-4 h-4 text-[#B83B24] dark:text-[#FF994C] shrink-0" strokeWidth={1.5} />
             <span className="text-[var(--studio-text-primary)] whitespace-nowrap">
               Click cells on grid.{" "}
-              <strong className="font-mono tabular-nums text-[#B83B24] dark:text-[#E87454]">
+              <strong className="font-mono tabular-nums text-[#B83B24] dark:text-[#FF994C]">
                 {selectedCellsToBlock.length}
               </strong>{" "}
               selected.

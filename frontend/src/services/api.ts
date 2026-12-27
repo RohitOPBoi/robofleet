@@ -14,6 +14,10 @@ export function setControlToken(value: string) {
 
 function getAuthHeader(): Record<string, string> {
   const token = controlToken;
+  if (!token) {
+    window.dispatchEvent(new Event("control-access"));
+    throw new Error("Set a control token first.");
+  }
   return {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",

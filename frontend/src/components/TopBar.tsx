@@ -35,6 +35,19 @@ export const TopBar: React.FC = () => {
   const store = useStore();
   const access = React.useRef<HTMLDialogElement>(null);
   const [hasToken, setHasToken] = useState(false);
+  const [problem, setProblem] = useState("");
+  const showProblem = () => {
+    setProblem("Command failed. Check your token and server connection, then retry.");
+    access.current?.showModal();
+  };
+  React.useEffect(() => {
+    const ask = () => access.current?.showModal();
+    window.addEventListener("control-access", ask);
+    return () => {
+      window.removeEventListener("control-access", ask);
+      setControlToken("");
+    };
+  }, []);
   const {
     activeWorkspaceView,
     alerts,
@@ -76,24 +89,24 @@ export const TopBar: React.FC = () => {
 
   const togglePause = async () => {
     const nextPaused = !isPaused;
-    setStore({ isPaused: nextPaused });
     try {
       if (nextPaused) {
         await pauseSimulation();
       } else {
         await resumeSimulation();
       }
+      setStore({ isPaused: nextPaused });
     } catch (e) {
-      console.error("Simulation pause/resume error:", e);
+      if (hasToken) showProblem();
     }
   };
 
   const handleSpeed = async (multiplier: number) => {
-    setStore({ speedMultiplier: multiplier });
     try {
       await setSimulationSpeed(multiplier);
+      setStore({ speedMultiplier: multiplier });
     } catch (e) {
-      console.error("Simulation speed error:", e);
+      if (hasToken) showProblem();
     }
   };
 
@@ -101,7 +114,7 @@ export const TopBar: React.FC = () => {
     try {
       await stepSimulation();
     } catch (e) {
-      console.error("Simulation step error:", e);
+      if (hasToken) showProblem();
     }
   };
 
@@ -118,7 +131,7 @@ export const TopBar: React.FC = () => {
         selectedRobotId: null,
       });
     } catch (e) {
-      console.error("Simulation restart error:", e);
+      if (hasToken) showProblem();
     }
   };
 
@@ -128,7 +141,7 @@ export const TopBar: React.FC = () => {
     try {
       await triggerRush(2.5, 300);
     } catch (e) {
-      console.error("Rush burst error:", e);
+      if (hasToken) showProblem();
     } finally {
       setTimeout(() => setRushPending(false), 600);
     }
@@ -149,7 +162,6 @@ export const TopBar: React.FC = () => {
   const handleSelectOperatingMode = async (
     mode: "baseline" | "heuristic" | "ai" | "local_llm"
   ) => {
-    setStore({ aiMode: mode });
     try {
       const res =
         mode === "baseline" ? await setBrainMode(false) : await setBrainProvider(mode);
@@ -162,7 +174,7 @@ export const TopBar: React.FC = () => {
         });
       }
     } catch (e) {
-      console.error("Failed to switch Brain operating mode:", e);
+      if (hasToken) showProblem();
     }
   };
 
@@ -185,16 +197,17 @@ export const TopBar: React.FC = () => {
         </button>
 
         <div className="min-w-0 flex flex-col justify-center">
-          <dialog ref={access} className="rounded-2xl p-6 shadow-xl bg-[var(--studio-surface-modal)] text-[var(--studio-text-primary)] backdrop:bg-black/50" onClose={event => event.currentTarget.querySelector("form")?.reset()}>
+          <dialog ref={access} className="rounded-2xl p-6 shadow-xl bg-[var(--studio-surface-modal)] text-[var(--studio-text-primary)] backdrop:bg-black/50" onClose={event => { setProblem(""); event.currentTarget.querySelector("form")?.reset(); }}>
             <form method="dialog" className="grid gap-4" onSubmit={event => {
               const value = String(new FormData(event.currentTarget).get("access") || "").trim();
               setControlToken(value);
               setHasToken(Boolean(value));
             }}>
+              {problem && <p role="alert">{problem}</p>}
               <label className="grid gap-2">Control token
                 <input name="access" type="password" autoComplete="off" className="p-2 border rounded-lg bg-transparent" autoFocus />
               </label>
-              <p>Use the server’s ROBOFLEET_TOKEN. Leave blank to forget it.</p>
+              <p>Use the server's ROBOFLEET_TOKEN. Leave blank to forget it.</p>
               <div className="flex justify-end gap-5">
                 <button type="button" onClick={() => access.current?.close()}>Cancel</button>
                 <button className="font-bold">Apply</button>
@@ -363,7 +376,7 @@ export const TopBar: React.FC = () => {
           <span className="text-[var(--studio-text-secondary)]">{robotCount} AMRs</span>
           <button
             type="button"
-            onClick={() => scaleFleet(Math.max(1, robotCount - 1))}
+            onClick={() => scaleFleet(Math.max(1, robotCount - 1)).catch(showProblem)}
             className="studio-btn w-4 h-4 rounded-full bg-[var(--studio-surface-elevated)] hover:bg-studio-terracotta hover:text-white border border-[var(--studio-border)] text-[var(--studio-text-primary)] flex items-center justify-center cursor-pointer"
             title="Retire 1 AMR"
             aria-label="Decrease fleet size"
@@ -372,7 +385,7 @@ export const TopBar: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => scaleFleet(Math.min(100, robotCount + 1))}
+            onClick={() => scaleFleet(Math.min(100, robotCount + 1)).catch(showProblem)}
             className="studio-btn w-4 h-4 rounded-full bg-[var(--studio-surface-elevated)] hover:bg-studio-terracotta hover:text-white border border-[var(--studio-border)] text-[var(--studio-text-primary)] flex items-center justify-center cursor-pointer"
             title="Spawn 1 AMR"
             aria-label="Increase fleet size"

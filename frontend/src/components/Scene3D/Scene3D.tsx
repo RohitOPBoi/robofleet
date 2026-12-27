@@ -31,6 +31,13 @@ function checkWebGL2(): boolean {
 }
 
 export const Scene3D: React.FC = () => {
+  const holder = React.useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    if (holder.current) observer.observe(holder.current);
+    return () => observer.disconnect();
+  }, []);
   const [hasWebGL, setHasWebGL] = useState(true);
   const { staticWorld } = useStore();
 
@@ -65,7 +72,7 @@ export const Scene3D: React.FC = () => {
   const height = staticWorld?.layout.height ?? 20;
 
   return (
-    <div className="relative flex-1 h-full w-full bg-white overflow-hidden select-none">
+    <div ref={holder} className="relative flex-1 h-full w-full bg-white overflow-hidden select-none">
       {/* Three.js R3F WebGL Canvas */}
       <Canvas
         shadows="percentage"
@@ -75,7 +82,8 @@ export const Scene3D: React.FC = () => {
           antialias: true,
           alpha: false,
         }}
-        dpr={[1, 2]}
+        frameloop={visible ? "always" : "never"}
+        dpr={[1, 1.5]}
         onCreated={(state) => {
           state.gl.setClearColor("#FFFFFF");
         }}

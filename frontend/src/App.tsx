@@ -3,7 +3,10 @@ import { TopBar } from "./components/TopBar";
 import { SidebarNav } from "./components/SidebarNav";
 import { OverviewDashboard } from "./components/OverviewDashboard";
 import { CanvasMap } from "./components/CanvasMap";
-import { Scene3D } from "./components/Scene3D/Scene3D";
+const LazyScene = React.lazy(() => import("./components/Scene3D/Scene3D"));
+function Scene3D() {
+  return <React.Suspense fallback={<p role="status">Loading the store floor...</p>}><LazyScene/></React.Suspense>;
+}
 import { OrderBoard } from "./components/OrderBoard";
 import { AlertDrawer } from "./components/AlertDrawer";
 import { AlertBanner } from "./components/AlertBanner";
@@ -118,11 +121,11 @@ export const App: React.FC = () => {
   // Global Keyboard shortcuts
   useEffect(() => {
     const applySpeed = async (multiplier: number) => {
-      setStore({ speedMultiplier: multiplier });
       try {
         await setSimulationSpeed(multiplier);
+        setStore({ speedMultiplier: multiplier });
       } catch (err) {
-        console.error(err);
+        window.dispatchEvent(new Event("control-access"));
       }
     };
 
@@ -132,6 +135,7 @@ export const App: React.FC = () => {
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
         target instanceof HTMLSelectElement ||
+        (target instanceof HTMLButtonElement && e.code === "Space") ||
         target?.isContentEditable
       ) {
         return;
@@ -168,15 +172,15 @@ export const App: React.FC = () => {
       if (e.code === "Space") {
         e.preventDefault();
         const nextPaused = !isPaused;
-        setStore({ isPaused: nextPaused });
         try {
           if (nextPaused) {
             await pauseSimulation();
           } else {
             await resumeSimulation();
           }
+          setStore({ isPaused: nextPaused });
         } catch (err) {
-          console.error(err);
+          window.dispatchEvent(new Event("control-access"));
         }
       } else if (e.code === "Digit1") {
         await applySpeed(1.0);

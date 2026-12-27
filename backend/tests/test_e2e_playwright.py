@@ -57,7 +57,7 @@ def test_playwright_command_centre_e2e(live_server: str):
 
         # 1. Test 1920x1080 Dark Theme Command Centre
         page = browser.new_page(viewport={"width": 1920, "height": 1080})
-        page.goto(live_server)
+        page.goto(live_server + "/#app")
 
         # Verify page title
         assert "RoboFleet Command Centre" in page.title()
@@ -102,7 +102,7 @@ def test_playwright_command_centre_e2e(live_server: str):
 
         # 4. Test 1366x768 Laptop Viewport
         page_laptop = browser.new_page(viewport={"width": 1366, "height": 768})
-        page_laptop.goto(live_server)
+        page_laptop.goto(live_server + "/#app")
         page_laptop.wait_for_selector("canvas")
         page_laptop.wait_for_timeout(1500)
 

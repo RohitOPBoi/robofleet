@@ -165,7 +165,7 @@ let globalState: StoreState = {
   isPaused: false,
   speedMultiplier: 1.0,
   theme: "dark",
-  activeWorkspaceView: "split",
+  activeWorkspaceView: innerWidth > 900 ? "split" : "2d",
   selectedRobotId: null,
   focusedCoord: null,
   selectedOrderId: null,
@@ -173,8 +173,8 @@ let globalState: StoreState = {
   isEStopModalOpen: false,
   blockModeActive: false,
   selectedCellsToBlock: [],
-  leftPanelOpen: true,
-  rightPanelOpen: true,
+  leftPanelOpen: innerWidth > 900,
+  rightPanelOpen: innerWidth > 900,
   activeRightTab: "alerts",
   activeOverlays: {
     showFlowArrows: true,
@@ -183,9 +183,9 @@ let globalState: StoreState = {
     showCongestion: false,
   },
   environmentDisclosure: null,
-  viewMode: "split",
+  viewMode: innerWidth > 900 ? "split" : "2d",
   cameraMode: "orbit",
-  lightingPreset: "daylight",
+  lightingPreset: "night_ops",
   qualityTier: "high",
   showMiniMap: true,
   show3DLabels: true,
@@ -481,7 +481,10 @@ export function useWebSocketConnection() {
     connect();
 
     return () => {
-      if (wsRef.current) wsRef.current.close();
+      if (wsRef.current) {
+        wsRef.current.onclose = null;
+        wsRef.current.close();
+      }
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
       if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
     };
