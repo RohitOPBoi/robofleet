@@ -71,3 +71,23 @@ reports/screens/ui_verified_*
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Local tooling, generated captures and planning archives
+.env.*
+!.env.example
+reports/screens/
+.codex/
+.cursor/
+.agents/
+.gemini/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+SKILL.md
+docs/playbook/
+docs/phase*-report.md
+docs/PHASES.md
+docs/PROMPTS.md
+.vscode/
+.idea/
+*.tmp

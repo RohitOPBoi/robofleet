@@ -1,4 +1,6 @@
-# RoboFleet Order Adapters Architecture (CA-2)
+# Connecting order sources
+
+See [the integration guide](INTEGRATION.md) for ingestion formats, examples and error responses. This page describes the implementation behind those interfaces.
 
 ## 1. Overview
 
