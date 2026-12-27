@@ -25,22 +25,22 @@ flowchart LR
 
 ## Quickstart
 
-From the repository root in PowerShell, use Python 3.12 or newer, uv, Node.js and npm.
+From the repository root in PowerShell 7, use Python 3.12 or newer, uv, Node.js and npm.
 
 ```powershell
 uv sync --frozen --extra dev
 npm --prefix frontend ci
 npm --prefix frontend run build
-$env:ROBOFLEET_TOKEN = [guid]::NewGuid().ToString("N")
+$env:ROBOFLEET_TOKEN = Read-Host "Private control token" -MaskInput
 uv run python -m robofleet.cli serve --host 127.0.0.1 --port 8190
 ```
 
-The server reads the token from its environment. To use a private token you already have, set it in place of the generated value. Choose **Set token** in the command centre and enter that same value. Reloading or leaving the console forgets it. Never put it in a URL or frontend build.
+Enter a unique private token when prompted. The server reads it from its environment. Choose **Set token** in the command centre and enter that same value. Reloading or leaving the console forgets it. Never put it in a URL or frontend build.
 
 <details>
 <summary>Tests and demo data</summary>
 
-Build the frontend first. Install Chromium with `uv run python -m playwright install chromium`, then run `uv run python -m pytest -q`.
+Build the frontend first. Install Chromium with `uv run --extra dev python -m playwright install chromium`, then run `uv run --extra dev python -m pytest -q`.
 
 The story has its own illustrative aisle search. Its countdown follows scroll position. The static build uses `VITE_STATIC_DEMO=true` and opens a read-only replay. [The sample](frontend/src/shift.json) contains selected fields from standard-scenario WebSocket snapshots. Each robot row holds its ID, column, row, state and battery percentage rounded to one decimal place.
 
