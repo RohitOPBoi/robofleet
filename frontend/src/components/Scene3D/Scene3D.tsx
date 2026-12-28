@@ -6,8 +6,9 @@
 
 import React, { useState, useEffect } from "react";
 import { Canvas } from "@react-three/fiber";
-import { AlertCircle } from "lucide-react";
-import { setStore, useStore } from "../../store/useStore";
+import { Scan, Mouse } from "lucide-react";
+import { CanvasMap } from "../CanvasMap";
+import { useStore } from "../../store/useStore";
 import { CameraController } from "./CameraController";
 import { CameraHUD } from "./CameraHUD";
 import { DiagnosticsOverlay } from "./DiagnosticsOverlay";
@@ -24,7 +25,9 @@ function checkWebGL2(): boolean {
   if (typeof window === "undefined") return true;
   try {
     const canvas = document.createElement("canvas");
-    return Boolean(window.WebGL2RenderingContext && canvas.getContext("webgl2"));
+    return Boolean(
+      window.WebGL2RenderingContext && canvas.getContext("webgl2"),
+    );
   } catch {
     return false;
   }
@@ -34,36 +37,23 @@ export const Scene3D: React.FC = () => {
   const holder = React.useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(true);
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    const observer = new IntersectionObserver(([entry]) =>
+      setVisible(entry.isIntersecting),
+    );
     if (holder.current) observer.observe(holder.current);
     return () => observer.disconnect();
   }, []);
-  const [hasWebGL, setHasWebGL] = useState(true);
-  const { staticWorld } = useStore();
-
-  useEffect(() => {
-    setHasWebGL(checkWebGL2());
-  }, []);
+  const [hasWebGL] = useState(checkWebGL2);
+  const { staticWorld, selectedRobotId, isReplayMode, showMiniMap } =
+    useStore();
 
   if (!hasWebGL) {
     return (
-      <div className="flex-1 h-full w-full flex flex-col items-center justify-center bg-[var(--studio-canvas)] p-6 text-center select-none">
-        <div className="p-4 rounded-2xl bg-amber-600/12 border border-amber-700/25 text-[#B4691E] dark:text-amber-300 mb-3">
-          <AlertCircle className="w-8 h-8" strokeWidth={1.5} />
-        </div>
-        <h3 className="text-base font-semibold text-[var(--studio-text-primary)] mb-1">
-          WebGL2 acceleration unavailable
-        </h3>
-        <p className="text-xs text-[var(--studio-text-secondary)] max-w-sm mb-4 leading-relaxed">
-          Your browser environment does not support WebGL2 hardware acceleration. Switch cleanly to the 2D tactical canvas without interrupting the simulation.
+      <div className="relative w-full h-full">
+        <CanvasMap />
+        <p className="cc-fallback">
+          WebGL unavailable. Showing the live 2D map.
         </p>
-        <button
-          type="button"
-          onClick={() => setStore({ viewMode: "2d", activeWorkspaceView: "2d" })}
-          className="studio-btn px-4 py-2 rounded-xl bg-studio-terracotta hover:bg-studio-vermilion text-white font-semibold text-xs cursor-pointer"
-        >
-          Switch to 2D tactical map
-        </button>
       </div>
     );
   }
@@ -72,7 +62,10 @@ export const Scene3D: React.FC = () => {
   const height = staticWorld?.layout.height ?? 20;
 
   return (
-    <div ref={holder} className="relative flex-1 h-full w-full bg-white overflow-hidden select-none">
+    <div
+      ref={holder}
+      className="relative flex-1 h-full w-full cc-stage overflow-hidden select-none"
+    >
       {/* Three.js R3F WebGL Canvas */}
       <Canvas
         shadows="percentage"
@@ -80,15 +73,11 @@ export const Scene3D: React.FC = () => {
         gl={{
           powerPreference: "high-performance",
           antialias: true,
-          alpha: false,
+          alpha: true,
         }}
         frameloop={visible ? "always" : "never"}
         dpr={[1, 1.5]}
-        onCreated={(state) => {
-          state.gl.setClearColor("#FFFFFF");
-        }}
       >
-        <color attach="background" args={["#FFFFFF"]} />
         <Environment3D />
         <Racks3D />
         <Stations3D />
@@ -100,6 +89,21 @@ export const Scene3D: React.FC = () => {
 
       {/* Camera HUD floating bar */}
       <CameraHUD />
+      {!selectedRobotId && !isReplayMode && !showMiniMap && (
+        <div className="cc-framing">
+          <button
+            aria-label="Reset camera"
+            title="Reset camera (R)"
+            onClick={() => window.dispatchEvent(new Event("reset-camera"))}
+          >
+            <Scan size={17} />
+          </button>
+          <span>
+            <Mouse size={14} />
+            Drag to orbit
+          </span>
+        </div>
+      )}
 
       {/* MiniMap 2D Picture-in-Picture Radar */}
       <MiniMap2D />

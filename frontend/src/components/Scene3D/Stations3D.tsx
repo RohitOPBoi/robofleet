@@ -25,24 +25,24 @@ const humanHeadGeometry = new THREE.SphereGeometry(0.1, 12, 12);
 
 // Materials (Clean White Architecture with Vibrant Work Surfaces)
 const stationDeskMat = new THREE.MeshStandardMaterial({
-  color: 0xffffff, // Pure crisp white booth
+  color: 0xf3efde, // Pure crisp white booth
   roughness: 0.2,
   metalness: 0.1,
 });
 
 const monitorBezelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2 });
-const monitorScreenMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
-const supervisorScreenMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+const monitorScreenMat = new THREE.MeshBasicMaterial({ color: 0x31544a });
+const supervisorScreenMat = new THREE.MeshBasicMaterial({ color: 0x297566 });
 
 const chargerBaseMat = new THREE.MeshStandardMaterial({
-  color: 0xffffff, // Crisp clean white charger pillar
+  color: 0xf3efde, // Crisp clean white charger pillar
   roughness: 0.2,
   metalness: 0.15,
 });
 const chargerGlowMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
 
 const dispatchCounterMat = new THREE.MeshStandardMaterial({
-  color: 0xffffff, // Crisp white dispatch counter
+  color: 0xf3efde, // Crisp white dispatch counter
   roughness: 0.2,
   metalness: 0.1,
 });
@@ -53,8 +53,8 @@ const supervisorDeskMat = new THREE.MeshStandardMaterial({
   metalness: 0.2,
 });
 
-const workerClothingMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.6 });
-const supervisorClothingMat = new THREE.MeshStandardMaterial({ color: 0x8b5cf6, roughness: 0.6 });
+const workerClothingMat = new THREE.MeshStandardMaterial({ color: 0xf25919, roughness: 0.6 });
+const supervisorClothingMat = new THREE.MeshStandardMaterial({ color: 0x373833, roughness: 0.6 });
 const courierClothingMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.5 });
 const courierHelmetMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3 });
 const courierBackpackMat = new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.4 });
