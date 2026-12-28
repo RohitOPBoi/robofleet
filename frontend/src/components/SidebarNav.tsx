@@ -1,14 +1,12 @@
 import React from "react";
 import {
   AlertOctagon,
+  Ellipsis,
   AlertTriangle,
-  BarChart3,
   Bell,
   Box,
   Brain,
   Columns2,
-  History,
-  Info,
   Map as MapIcon,
   Package,
   Play,
@@ -91,7 +89,6 @@ const RailButton: React.FC<RailButtonProps> = ({
 
 export const SidebarNav: React.FC = () => {
   const {
-    connected,
     activeWorkspaceView,
     decisions,
     alerts,
@@ -108,49 +105,19 @@ export const SidebarNav: React.FC = () => {
     isExceptionsQueueOpen,
     isAuditLogOpen,
     isSupervisorBarOpen,
-    environmentDisclosure,
-    staticWorld,
+    viewMode,
     robots,
   } = useStore();
 
+  const [more, toggle] = React.useState(false);
   const activeAlertCount = alerts.filter((a) => !a.cleared).length;
   const faultCount = Math.max(activeFaults.length, activeFaultsCount);
   const hasEmergencyStopped = Object.values(robots).some(
-    (r) => r.state === "EMERGENCY_STOPPED"
+    (r) => r.state === "EMERGENCY_STOPPED",
   );
-
-  const scenarioName =
-    environmentDisclosure?.scenario ||
-    staticWorld?.meta?.scenario_name ||
-    "standard";
 
   return (
     <aside className="w-14 shrink-0 h-full studio-sidebar-glass flex flex-col items-center py-3 px-2 text-white select-none z-40 relative">
-      {/* Brand Emblem + Live Telemetry Status */}
-      <div className="relative mb-3">
-        <button
-          type="button"
-          onClick={() =>
-            setStore({
-              activeWorkspaceView: "split",
-              viewMode: "split",
-              leftPanelOpen: true,
-              rightPanelOpen: true,
-            })
-          }
-          title="RoboFleet Command Studio — Reset to Unified Split Workspace"
-          className="w-9 h-9 rounded-xl bg-gradient-to-br from-studio-coral to-studio-vermilion text-white font-bold text-xs flex items-center justify-center shadow-sm studio-btn cursor-pointer"
-        >
-          RF
-        </button>
-        <span
-          className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-[#2A1B15] ${
-            connected ? "bg-emerald-400" : "bg-red-400"
-          }`}
-          title={connected ? "WebSocket stream connected" : "WebSocket offline"}
-        />
-      </div>
-
       {/* Quick Supervisor Command Search */}
       <RailButton
         icon={Search}
@@ -169,25 +136,25 @@ export const SidebarNav: React.FC = () => {
           label="Split 2D & 3D studio"
           shortcut="V"
           active={activeWorkspaceView === "split"}
-          onClick={() => setStore({ activeWorkspaceView: "split", viewMode: "split" })}
+          onClick={() =>
+            setStore({ activeWorkspaceView: "split", viewMode: "split" })
+          }
         />
         <RailButton
           icon={MapIcon}
           label="2D tactical map"
           active={activeWorkspaceView === "2d"}
-          onClick={() => setStore({ activeWorkspaceView: "2d", viewMode: "2d" })}
+          onClick={() =>
+            setStore({ activeWorkspaceView: "2d", viewMode: "2d" })
+          }
         />
         <RailButton
           icon={Box}
           label="3D warehouse twin"
           active={activeWorkspaceView === "3d"}
-          onClick={() => setStore({ activeWorkspaceView: "3d", viewMode: "3d" })}
-        />
-        <RailButton
-          icon={BarChart3}
-          label="Analytics overview"
-          active={activeWorkspaceView === "overview"}
-          onClick={() => setStore({ activeWorkspaceView: "overview" })}
+          onClick={() =>
+            setStore({ activeWorkspaceView: "3d", viewMode: "3d" })
+          }
         />
 
         <div className="w-7 h-px bg-white/15 my-1 shrink-0" />
@@ -198,79 +165,95 @@ export const SidebarNav: React.FC = () => {
           label={leftPanelOpen ? "Hide orders board" : "Show orders board"}
           shortcut="["
           active={leftPanelOpen && activeWorkspaceView !== "overview"}
-          onClick={() => setStore({ leftPanelOpen: !leftPanelOpen })}
+          onClick={() =>
+            setStore({
+              activeWorkspaceView: viewMode,
+              leftPanelOpen: !leftPanelOpen,
+            })
+          }
         />
         <RailButton
           icon={Bell}
-          label={rightPanelOpen ? "Hide alerts & events" : "Show alerts & events"}
+          label={
+            rightPanelOpen
+              ? "Hide fleet, alerts & events"
+              : "Show fleet, alerts & events"
+          }
           shortcut="]"
           active={rightPanelOpen}
           badge={activeAlertCount}
           badgeTone="amber"
-          onClick={() => setStore({ rightPanelOpen: !rightPanelOpen })}
+          onClick={() =>
+            setStore({
+              activeWorkspaceView: viewMode,
+              rightPanelOpen:
+                activeWorkspaceView !== viewMode || !rightPanelOpen,
+            })
+          }
         />
 
         <div className="w-7 h-px bg-white/15 my-1 shrink-0" />
 
-        {/* Intelligence & Resilience Modules */}
         <RailButton
-          icon={Brain}
-          label="AI decisions log"
-          active={isDecisionLogOpen}
-          badge={decisions.length}
-          onClick={() => setStore({ isDecisionLogOpen: true })}
+          icon={Ellipsis}
+          label="Operations tools"
+          active={more}
+          badge={
+            pendingApprovals.length + pendingExceptions.length + faultCount
+          }
+          onClick={() => toggle(!more)}
         />
-        <RailButton
-          icon={SlidersHorizontal}
-          label="AI & local model settings"
-          active={isAISettingsOpen}
-          onClick={() => setStore({ isAISettingsOpen: true })}
-        />
-        <RailButton
-          icon={UserCheck}
-          label="Governance approvals"
-          active={isApprovalsDrawerOpen}
-          badge={pendingApprovals.length}
-          badgeTone="amber"
-          onClick={() => setStore({ isApprovalsDrawerOpen: true })}
-        />
-        <RailButton
-          icon={ZapOff}
-          label="Chaos & fault injection"
-          active={isChaosControlOpen}
-          badge={faultCount}
-          badgeTone="crimson"
-          onClick={() => setStore({ isChaosControlOpen: true })}
-        />
-        <RailButton
-          icon={AlertOctagon}
-          label="Supervisor exceptions"
-          active={isExceptionsQueueOpen}
-          badge={pendingExceptions.length}
-          badgeTone="amber"
-          onClick={() => setStore({ isExceptionsQueueOpen: true })}
-        />
-        <RailButton
-          icon={ShieldCheck}
-          label="Immutable audit ledger"
-          active={isAuditLogOpen}
-          onClick={() => setStore({ isAuditLogOpen: true })}
-        />
-        <RailButton
-          icon={History}
-          label="Run replay timeline"
-          active={activeWorkspaceView === "replay"}
-          onClick={() => setStore({ activeWorkspaceView: "replay", leftPanelOpen: false })}
-        />
+        {more && (
+          <>
+            <RailButton
+              icon={Brain}
+              label="AI decisions log"
+              active={isDecisionLogOpen}
+              badge={decisions.length}
+              onClick={() => setStore({ isDecisionLogOpen: true })}
+            />
+            <RailButton
+              icon={SlidersHorizontal}
+              label="AI & local model settings"
+              active={isAISettingsOpen}
+              onClick={() => setStore({ isAISettingsOpen: true })}
+            />
+            <RailButton
+              icon={UserCheck}
+              label="Governance approvals"
+              active={isApprovalsDrawerOpen}
+              badge={pendingApprovals.length}
+              badgeTone="amber"
+              onClick={() => setStore({ isApprovalsDrawerOpen: true })}
+            />
+            <RailButton
+              icon={ZapOff}
+              label="Chaos & fault injection"
+              active={isChaosControlOpen}
+              badge={faultCount}
+              badgeTone="crimson"
+              onClick={() => setStore({ isChaosControlOpen: true })}
+            />
+            <RailButton
+              icon={AlertOctagon}
+              label="Supervisor exceptions"
+              active={isExceptionsQueueOpen}
+              badge={pendingExceptions.length}
+              badgeTone="amber"
+              onClick={() => setStore({ isExceptionsQueueOpen: true })}
+            />
+            <RailButton
+              icon={ShieldCheck}
+              label="Immutable audit ledger"
+              active={isAuditLogOpen}
+              onClick={() => setStore({ isAuditLogOpen: true })}
+            />
+          </>
+        )}
       </nav>
 
       {/* Bottom Environment & E-Stop */}
       <div className="pt-2.5 mt-2 border-t border-white/15 flex flex-col items-center gap-1.5 shrink-0">
-        <RailButton
-          icon={Info}
-          label={`Environment (${scenarioName})`}
-          onClick={() => setStore({ isEnvironmentModalOpen: true })}
-        />
         <button
           type="button"
           onClick={() => setStore({ isEStopModalOpen: true })}

@@ -21,10 +21,18 @@ class SafetyViolation(Exception):
 class MoveIntent:
     """Proposal from a planner. Planners NEVER mutate coordinates directly."""
 
-    def __init__(self, robot_id: str, to_cell: Coordinate, progress_permille: int = 1000) -> None:
+    def __init__(
+        self,
+        robot_id: str,
+        to_cell: Coordinate,
+        progress_permille: int = 1000,
+        *,
+        waiting: bool = False,
+    ) -> None:
         self.robot_id = robot_id
         self.to_cell = to_cell
         self.progress_permille = progress_permille
+        self.waiting = waiting
 
 
 class SafetyGuard:
@@ -38,6 +46,7 @@ class SafetyGuard:
         self.e_stop_zones: set[str] = set()
         self.blocked_cells: set[tuple[int, int]] = set()
         self.recent_conflicts: list[Coordinate] = []
+        self._travel_ticks: dict[str, int] = {}
 
     def set_emergency_stop(self, scope: str = "all", target_id: str | None = None) -> None:
         if scope == "all":
@@ -95,6 +104,9 @@ class SafetyGuard:
         self,
         robots: list[Robot],
         intents: dict[str, MoveIntent],
+        *,
+        travel_ticks: float = 1,
+        turn_cost_ticks: int = 0,
     ) -> list[dict[str, Any]]:
         """Atomically validates move intents and commits valid moves.
         Guarantees zero shared cells, zero swaps, flow compliance, and e-stop enforcement.
@@ -198,6 +210,7 @@ class SafetyGuard:
             intent = approved_intents[r_id]
             robot = robot_map[r_id]
             if intent.to_cell.x != robot.cell.x or intent.to_cell.y != robot.cell.y:
+                previous_heading = robot.heading
                 # Update heading
                 dx = intent.to_cell.x - robot.cell.x
                 dy = intent.to_cell.y - robot.cell.y
@@ -210,22 +223,41 @@ class SafetyGuard:
                 elif dy == -1:
                     robot.heading = Heading.N
 
+                progress = intent.progress_permille
+                if travel_ticks > 1 or turn_cost_ticks:
+                    # Heading changes reserve both endpoints for the turn.
+                    # Interrupted segments restart from the last committed cell.
+                    if (
+                        robot.motion
+                        and robot.motion.to_cell == intent.to_cell
+                        and robot.motion.progress_permille < 1000
+                    ):
+                        elapsed = self._travel_ticks.get(r_id, 0)
+                    else:
+                        turns = int(previous_heading != robot.heading)
+                        if previous_heading.delta == (-dx, -dy):
+                            turns += 1
+                        elapsed = -turns * turn_cost_ticks
+                    self._travel_ticks[r_id] = elapsed + 1
+                    progress = min(1000, int(max(0, elapsed + 1) * 1000 / travel_ticks))
                 robot.motion = MotionProgress(
                     from_cell=robot.cell,
                     to_cell=intent.to_cell,
-                    progress_permille=intent.progress_permille,
+                    progress_permille=progress,
                 )
-                robot.cell = intent.to_cell
+                if progress == 1000:
+                    robot.cell = intent.to_cell
                 robot.state = RobotState.MOVING
             else:
                 robot.motion = None
-                if robot.state == RobotState.MOVING:
+                if robot.state in (RobotState.MOVING, RobotState.WAITING):
                     robot.state = RobotState.IDLE
 
         # Update blocked robots count and state for unapproved / denied intents
         denied_robot_ids = {d["robot_id"] for d in denials}
         for r in robots:
-            if r.robot_id in denied_robot_ids:
+            intent = approved_intents.get(r.robot_id)
+            if r.robot_id in denied_robot_ids or (intent and intent.waiting and r.motion is None):
                 r.motion = None
                 if r.state not in (RobotState.UNAVAILABLE, RobotState.CHARGING):
                     r.state = RobotState.WAITING

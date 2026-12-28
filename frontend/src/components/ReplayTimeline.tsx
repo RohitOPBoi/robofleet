@@ -21,7 +21,7 @@ export const ReplayTimeline: React.FC = () => {
   } = useStore();
 
   const [availableRecordings, setAvailableRecordings] = useState<any[]>([]);
-  const [isRecordingsMenuOpen, setIsRecordingsMenuOpen] = useState(false);
+  const [isRecordingsMenuOpen, setIsRecordingsMenuOpen] = useState(!isReplayMode);
   const [tooltipBookmark, setTooltipBookmark] = useState<{
     title: string;
     description: string;
@@ -223,7 +223,7 @@ export const ReplayTimeline: React.FC = () => {
 
   if (!isReplayMode) {
     return (
-      <div className="absolute bottom-3 right-3 z-30 flex items-center gap-2">
+      <div className="absolute bottom-16 md:bottom-3 right-3 z-30 flex items-center gap-2">
         <div ref={menuContainerRef} className="relative">
           <button
             type="button"

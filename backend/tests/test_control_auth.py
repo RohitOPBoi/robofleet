@@ -17,9 +17,9 @@ from starlette.testclient import TestClient
 
 
 @pytest.fixture
-def api_client():
+def api_client(monkeypatch):
     cfg, _ = load_config("standard")
-    cfg.server.auth_token = "test-secret-token"
+    monkeypatch.setenv("ROBOFLEET_TOKEN", "test-secret-token")
     layout = generate_parametric_layout(cfg.layout)
     skus = generate_catalogue(sku_count=50, seed=42)
     bins, _ = slot_inventory(layout=layout, skus=skus, seed=42)

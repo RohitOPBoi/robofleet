@@ -149,3 +149,4 @@ To verify this flow end-to-end on a clean machine:
 | `/api/orders/webhook` | `413 Payload Too Large` | Payload body exceeds 1MB | Batch orders or compress payload |
 | `/api/orders/webhook` | `429 Too Many Requests` | Ingestion rate exceeds 120 orders/s | Implement exponential backoff in client client |
 | `robofleet calibrate` | Exit Code 1 | Missing `order_id` or `sku_id` headers | Ensure CSV header includes `order_id, sku_id` |
+`OrderSource` implementations and configuration are described in [Order adapters](ADAPTERS.md).

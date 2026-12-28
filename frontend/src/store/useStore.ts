@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import type {FleetRobot} from "./robotActivity";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import type {
   Alert,
   ApprovalRequest,
@@ -16,7 +17,6 @@ import type {
   HelloPayload,
   Order,
   ReslotRecommendation,
-  Robot,
   StaticWorld,
   WorldSnapshot,
   WsEnvelope,
@@ -32,6 +32,7 @@ import {
 } from "../services/api";
 
 export type WorkspaceView =
+  | "layout"
   | "overview"
   | "2d"
   | "3d"
@@ -55,7 +56,7 @@ export interface StoreState {
   hello: HelloPayload | null;
   staticWorld: StaticWorld | null;
   snapshot: WorldSnapshot | null;
-  robots: Record<string, Robot>;
+  robots: Record<string, FleetRobot>;
   orders: Record<string, Order>;
   alerts: Alert[];
   kpis: DynamicKPIs;
@@ -77,14 +78,14 @@ export interface StoreState {
   selectedCellsToBlock: Coordinate[];
   leftPanelOpen: boolean;
   rightPanelOpen: boolean;
-  activeRightTab: "alerts" | "events";
+  activeRightTab: "fleet" | "alerts" | "events";
   activeOverlays: {
     showFlowArrows: boolean;
     showZones: boolean;
     showLabels: boolean;
     showCongestion: boolean;
   };
-  environmentDisclosure: EnvironmentDisclosure | null;
+  environmentDisclosure: (EnvironmentDisclosure & {local_controls?:boolean}) | null;
   // Phase 4: 3D Visualization, Cameras & Quality
   viewMode: "2d" | "3d" | "split";
   cameraMode: "orbit" | "isometric" | "follow" | "stations" | "dispatch" | "cinematic";
@@ -164,13 +165,8 @@ let globalState: StoreState = {
   lastSeq: 0,
   isPaused: false,
   speedMultiplier: 1.0,
-  theme: (typeof localStorage !== "undefined" && (localStorage.getItem("ROBOFLEET_THEME") as any)) || "light",
-  activeWorkspaceView:
-    (typeof localStorage !== "undefined" &&
-      (["2d", "3d", "split"].includes(localStorage.getItem("ROBOFLEET_VIEW_MODE") || "")
-        ? (localStorage.getItem("ROBOFLEET_VIEW_MODE") as "2d" | "3d" | "split")
-        : "split")) ||
-    "split",
+  theme: "light",
+  activeWorkspaceView: "3d",
   selectedRobotId: null,
   focusedCoord: null,
   selectedOrderId: null,
@@ -178,9 +174,9 @@ let globalState: StoreState = {
   isEStopModalOpen: false,
   blockModeActive: false,
   selectedCellsToBlock: [],
-  leftPanelOpen: true,
-  rightPanelOpen: true,
-  activeRightTab: "alerts",
+  leftPanelOpen: false,
+  rightPanelOpen: innerWidth >= 780,
+  activeRightTab: "fleet",
   activeOverlays: {
     showFlowArrows: true,
     showZones: true,
@@ -188,16 +184,11 @@ let globalState: StoreState = {
     showCongestion: false,
   },
   environmentDisclosure: null,
-  viewMode:
-    (typeof localStorage !== "undefined" &&
-      (["2d", "3d", "split"].includes(localStorage.getItem("ROBOFLEET_VIEW_MODE") || "")
-        ? (localStorage.getItem("ROBOFLEET_VIEW_MODE") as "2d" | "3d" | "split")
-        : "split")) ||
-    "split",
+  viewMode: "3d",
   cameraMode: "orbit",
   lightingPreset: "daylight",
   qualityTier: "high",
-  showMiniMap: true,
+  showMiniMap: false,
   show3DLabels: true,
   show3DPaths: true,
   showDiagnostics: false,
@@ -252,35 +243,29 @@ function notify() {
 
 export function updateStore(updater: (prev: StoreState) => StoreState) {
   globalState = updater(globalState);
-  if (typeof localStorage !== "undefined" && globalState.viewMode) {
-    localStorage.setItem("ROBOFLEET_VIEW_MODE", globalState.viewMode);
-  }
   notify();
 }
 
 export function setStore(patch: Partial<StoreState>) {
-  globalState = { ...globalState, ...patch };
-  if (patch.viewMode && typeof localStorage !== "undefined") {
-    localStorage.setItem("ROBOFLEET_VIEW_MODE", patch.viewMode);
+  // On small screens the dock and order drawer occupy the same space.
+  if (window.innerWidth < 1250) {
+    if (patch.leftPanelOpen) patch = { ...patch, rightPanelOpen: false };
+    else if (patch.rightPanelOpen) patch = { ...patch, leftPanelOpen: false };
   }
+  globalState = { ...globalState, ...patch };
   notify();
 }
 
-export function useStore(): StoreState {
-  const [, setTick] = useState(0);
-
-  useEffect(() => {
-    const listener = () => setTick((t) => t + 1);
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  }, []);
-
-  return globalState;
+function subscribe(listener:()=>void) {
+  listeners.add(listener);
+  return ()=>{listeners.delete(listener)};
 }
 
-export function normalizeRobot(raw: any): Robot {
+export function useStore():StoreState {
+  return useSyncExternalStore(subscribe,()=>globalState);
+}
+
+export function normalizeRobot(raw: any): FleetRobot {
   const id = String(raw.robot_id || raw.id || "ROBOT-000");
   const cell = raw.cell || raw.coord || { x: 0, y: 0 };
   const cx = Number(cell.x) || 0;
@@ -330,6 +315,8 @@ export function normalizeRobot(raw: any): Robot {
     heading_deg: headingDeg,
     state: raw.state || "IDLE",
     battery_percent: battery,
+    carrying:Array.isArray(raw.carrying)?raw.carrying:[],
+    activity:raw.ext?.activity,
     current_task_id: raw.current_task_id || null,
     fault_code: raw.fault || raw.fault_code || null,
     motion,
@@ -338,8 +325,7 @@ export function normalizeRobot(raw: any): Robot {
       battery_percent: battery,
       internal_temp_c: Number(raw.internal_temp_c) || 32.0,
       current_speed_m_s:
-        Number(raw.current_speed_m_s) ||
-        (String(raw.state).startsWith("MOVING") ? 1.2 : 0),
+        Number(raw.current_speed_m_s ?? raw.ext?.speed_mps ?? 0),
     },
   };
 }
@@ -453,15 +439,13 @@ export function useWebSocketConnection() {
     function connect() {
       const loc = window.location;
       const protocol = loc.protocol === "https:" ? "wss:" : "ws:";
-      const host = loc.hostname || "localhost";
-      const port = loc.port === "5173" ? "8000" : loc.port || "8000";
-      const token = localStorage.getItem("ROBOFLEET_TOKEN") || "secret-robofleet-token";
-      const wsUrl = `${protocol}//${host}:${port}/ws?token=${encodeURIComponent(token)}`;
+      const wsUrl = `${protocol}//${loc.host}/ws`;
 
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
       ws.onopen = () => {
+        if(wsRef.current!==ws)return;
         setStore({ connected: true });
         backoffMsRef.current = 300;
 
@@ -474,6 +458,7 @@ export function useWebSocketConnection() {
       };
 
       ws.onmessage = (event) => {
+        if(wsRef.current!==ws)return;
         try {
           const envelope: WsEnvelope = JSON.parse(event.data);
           handleEnvelope(ws, envelope);
@@ -483,6 +468,7 @@ export function useWebSocketConnection() {
       };
 
       ws.onclose = () => {
+        if(wsRef.current!==ws)return;
         setStore({ connected: false });
         if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
 
@@ -500,7 +486,12 @@ export function useWebSocketConnection() {
     connect();
 
     return () => {
-      if (wsRef.current) wsRef.current.close();
+      if (wsRef.current) {
+        wsRef.current.onclose = null;
+        wsRef.current.close();
+        wsRef.current=null;
+        setStore({connected:false});
+      }
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
       if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
     };
@@ -510,10 +501,12 @@ export function useWebSocketConnection() {
 function handleEnvelope(ws: WebSocket, envelope: WsEnvelope) {
   const { type, seq, tick, payload } = envelope;
 
-  if (globalState.lastSeq > 0 && seq > globalState.lastSeq + 1 && type === "delta") {
-    ws.send(JSON.stringify({ type: "resync" }));
-    return;
-  }
+  // Every live delta contains complete robot and order collections. The
+  // envelope seq counts emitted domain events, not websocket packets.
+  const controls = {
+    ...(typeof payload?.paused==="boolean"?{isPaused:payload.paused}:{}),
+    ...(typeof payload?.speed_multiplier==="number"?{speedMultiplier:payload.speed_multiplier}:{}),
+  };
 
   switch (type) {
     case "hello": {
@@ -525,7 +518,13 @@ function handleEnvelope(ws: WebSocket, envelope: WsEnvelope) {
     }
     case "static_world": {
       setStore({
-        staticWorld: payload as StaticWorld,
+        staticWorld: {
+          ...payload,
+          skus:payload.skus??Object.fromEntries((payload.catalogue??[]).map((item:{sku_id:string})=>[item.sku_id,item])),
+        } as StaticWorld,
+        selectedRobotId:null, selectedOrderId:null, cameraMode:"orbit",
+        selectedCellsToBlock:[],blockModeActive:false,
+        recentEvents:[],kpiHistory:[],
         lastSeq: seq,
       });
       break;
@@ -533,7 +532,7 @@ function handleEnvelope(ws: WebSocket, envelope: WsEnvelope) {
     case "snapshot": {
       const snap = payload as any;
       const rawRobots = snap.robots || snap.dynamic?.robots || [];
-      const robotsMap: Record<string, Robot> = {};
+      const robotsMap: Record<string, FleetRobot> = {};
       const listRobots = Array.isArray(rawRobots) ? rawRobots : Object.values(rawRobots);
       listRobots.forEach((r) => {
         const nr = normalizeRobot(r);
@@ -574,6 +573,7 @@ function handleEnvelope(ws: WebSocket, envelope: WsEnvelope) {
       }
 
       setStore({
+        ...controls,
         snapshot: snap,
         staticWorld: snap.layout
           ? {
@@ -597,7 +597,7 @@ function handleEnvelope(ws: WebSocket, envelope: WsEnvelope) {
     }
     case "delta": {
       updateStore((prev) => {
-        const nextRobots = { ...prev.robots };
+        const nextRobots: Record<string,FleetRobot> = Array.isArray(payload.robots)?{}:{ ...prev.robots };
         if (payload.robots) {
           const list = Array.isArray(payload.robots) ? payload.robots : Object.values(payload.robots);
           list.forEach((r: any) => {
@@ -606,7 +606,7 @@ function handleEnvelope(ws: WebSocket, envelope: WsEnvelope) {
           });
         }
 
-        const nextOrders = { ...prev.orders };
+        const nextOrders:Record<string,Order> = Array.isArray(payload.orders)?{}:{ ...prev.orders };
         if (payload.orders) {
           const list = Array.isArray(payload.orders) ? payload.orders : Object.values(payload.orders);
           list.forEach((o: any) => {
@@ -709,6 +709,8 @@ function handleEnvelope(ws: WebSocket, envelope: WsEnvelope) {
 
         return {
           ...prev,
+          ...controls,
+          ...(prev.selectedRobotId && !nextRobots[prev.selectedRobotId]?{selectedRobotId:null,cameraMode:"orbit" as const}:{}),
           robots: nextRobots,
           orders: nextOrders,
           alerts: nextAlerts,

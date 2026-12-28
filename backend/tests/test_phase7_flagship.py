@@ -5,11 +5,10 @@ recording replay, customer calibration, and webhook integration.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
-import pytest
-from starlette.testclient import TestClient
 
+import pytest
+from robofleet.api.app import create_app
 from robofleet.catalogue.generator import generate_catalogue
 from robofleet.catalogue.slotting import slot_inventory
 from robofleet.cli.calibrate import calibrate_profile, parse_customer_csv
@@ -18,11 +17,11 @@ from robofleet.layout.generator import generate_parametric_layout
 from robofleet.sim.engine import SimEngine
 from robofleet.sim.pacer import SimulationPacer
 from robofleet.sim.recording import RunRecorder, RunReplayer
-from robofleet.api.app import create_app
+from starlette.testclient import TestClient
 
 
 @pytest.fixture
-def test_stack():
+def test_stack(monkeypatch):
     cfg, _ = load_config(scenario_name="standard", cli_overrides=["robot_count=10", "seed=42"])
     layout = generate_parametric_layout(cfg.layout, name=cfg.scenario_name)
     skus = generate_catalogue(sku_count=cfg.catalogue.sku_count, seed=cfg.seed)
@@ -30,7 +29,8 @@ def test_stack():
     engine = SimEngine(config=cfg, layout=layout, skus=skus, bins=bins)
     pacer = SimulationPacer(engine=engine, start_paused=True)
     app = create_app(engine=engine, pacer=pacer)
-    token = os.environ.get("ROBOFLEET_TOKEN", cfg.server.auth_token)
+    token = "flagship-fixture"
+    monkeypatch.setenv("ROBOFLEET_TOKEN", token)
     return TestClient(app), engine, token
 
 

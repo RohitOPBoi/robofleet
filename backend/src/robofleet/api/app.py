@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import secrets
 import time
 import uuid
 from collections.abc import AsyncGenerator
@@ -25,8 +26,8 @@ from fastapi import (
     WebSocketDisconnect,
     status,
 )
-from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, ValidationError
 
@@ -38,6 +39,7 @@ from robofleet.brain.orchestrator import MissionOrchestrator
 from robofleet.brain.providers.ai_mode import UnifiedAIProvider
 from robofleet.brain.providers.ollama import OllamaProvider
 from robofleet.brain.supervisor import SupervisorCommandParser
+from robofleet.catalogue.slotting import slot_inventory
 from robofleet.config.models import AICloudConfig, LocalLLMConfig
 from robofleet.contracts.commands import (
     BlockCellsCommand,
@@ -47,8 +49,9 @@ from robofleet.contracts.commands import (
     UnblockCellsCommand,
 )
 from robofleet.contracts.common import Coordinate
+from robofleet.layout.editor import LayoutRequest, build_layout, editor_view
 from robofleet.sim.engine import SimEngine
-from robofleet.sim.pacer import SimulationPacer
+from robofleet.sim.pacer import SimulationPacer, WarehouseUpdate
 from robofleet.sim.recording import RunReplayer
 
 security = HTTPBearer(auto_error=False)
@@ -190,9 +193,12 @@ def create_app(
     engine: SimEngine,
     pacer: SimulationPacer,
     orchestrator: MissionOrchestrator | None = None,
+    *,
+    local_port: int | None = None,
 ) -> FastAPI:
     """Build and configure the FastAPI application."""
     config = engine.config
+    layout_defaults = config.layout.model_copy()
     if orchestrator is None:
         rules_dir = getattr(getattr(config, "rules", None), "rules_dir", "rules")
         orchestrator = MissionOrchestrator(engine=engine, rules_dir=rules_dir)
@@ -238,6 +244,8 @@ def create_app(
     async def security_and_limits_middleware(request: Request, call_next: Any) -> Response:
         # Check payload size limit (1MB max body limit)
         content_length = request.headers.get("content-length")
+        if content_length and (not content_length.isdecimal() or len(content_length) > 12):
+            return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"})
         if content_length and int(content_length) > 1_048_576:
             return JSONResponse(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -272,31 +280,44 @@ def create_app(
 
     # CORS configuration
     cors_origins = config.server.cors_origins
-    allow_creds = True
-    if "*" in cors_origins:
-        allow_creds = False
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,
-        allow_credentials=allow_creds,
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # Only the CLI can opt in after checking its listener address. A browser
+    # must be on this exact local origin, including the port, to issue commands.
+    local_hosts = {f"{host}:{local_port}" for host in ("127.0.0.1", "localhost", "[::1]")}
+
+    def local_console(request: Request) -> bool:
+        return bool(
+            local_port is not None
+            and request.client
+            and request.client.host in {"127.0.0.1", "::1"}
+            and request.headers.get("host") in local_hosts
+            and not os.environ.get("ROBOFLEET_TOKEN", "").strip()
+        )
 
     # Authentication dependency
     def verify_auth_token(
         request: Request,
         auth: HTTPAuthorizationCredentials | None = Security(security),  # noqa: B008
     ) -> str:
-        expected_token = os.environ.get("ROBOFLEET_TOKEN", config.server.auth_token)
+        expected_token = os.environ.get("ROBOFLEET_TOKEN", "").strip()
+
+        if (
+            local_console(request)
+            and request.headers.get("origin") == f"http://{request.headers['host']}"
+            and request.headers.get("x-robofleet-console") == "1"
+        ):
+            return "local"
 
         # Check Authorization header
-        if auth and auth.credentials and auth.credentials == expected_token:
+        if expected_token and auth and secrets.compare_digest(auth.credentials.encode(), expected_token.encode()):
             return auth.credentials
-
-        # Fallback check query param 'token'
-        if request and request.query_params.get("token") == expected_token:
-            return str(request.query_params["token"])
 
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -357,8 +378,9 @@ def create_app(
     # Diagnostics Endpoint (P7-A6)
     @app.get("/api/diagnostics")
     async def get_diagnostics() -> dict[str, Any]:
-        import psutil  # type: ignore[import-untyped]
         import sys
+
+        import psutil  # type: ignore[import-untyped]
         proc = psutil.Process()
         mem_mb = proc.memory_info().rss / (1024 * 1024)
         return {
@@ -376,7 +398,7 @@ def create_app(
         }
 
     @app.get("/api/environment")
-    async def get_environment() -> dict[str, Any]:
+    async def get_environment(request: Request) -> dict[str, Any]:
         """Single disclosure surface (P2-A9, P7-A3)."""
         if active_replayer is not None:
             return {
@@ -389,6 +411,7 @@ def create_app(
                 "scenario": active_replayer.metadata.get("scenario", config.scenario_name),
                 "active_overlays": [],
                 "is_replay": True,
+                "local_controls": local_console(request),
                 "recording_id": active_replayer.metadata.get("recording_id", "golden_run_baseline"),
             }
 
@@ -410,6 +433,7 @@ def create_app(
             "scenario": config.scenario_name,
             "active_overlays": active_overlays,
             "is_replay": False,
+            "local_controls": local_console(request),
         }
 
     @app.get("/api/scenarios")
@@ -453,20 +477,67 @@ def create_app(
             return []
         return sorted([p.name for p in runs_path.iterdir() if p.is_dir()], reverse=True)
 
+    @app.get("/api/layout")
+    async def current_layout() -> dict[str, Any]:
+        return editor_view(engine.layout, config.layout, len(engine.robots))
+
+    def next_seed() -> int:
+        return secrets.randbelow(2**31) if config.scenario_name == "live" else config.seed
+
+    def require_live_mode() -> None:
+        if active_replayer is not None:
+            raise HTTPException(status_code=409, detail="Exit replay before resetting the warehouse.")
+
     # Token-Gated Control Channel Endpoints
+    @app.post("/api/control/layout", dependencies=[Depends(verify_auth_token)])
+    async def control_layout(req: LayoutRequest) -> dict[str, Any]:
+        """Preview or replace the live floor. Invalid drafts never change simulation state."""
+        require_live_mode()
+        count = len(engine.robots)
+        preset, layout, errors = build_layout(req, layout_defaults, count, config.scenario_name)
+        if req.preview:
+            return {
+                **editor_view(layout, preset, count),
+                "status": "preview",
+                "errors": errors,
+            }
+        if errors:
+            raise HTTPException(status_code=422, detail=errors[0])
+
+        seed = next_seed()
+        bins, _ = slot_inventory(
+            layout=layout,
+            skus=engine.skus,
+            rule_engine=engine.rule_engine,
+            empty_bin_pct=config.catalogue.empty_bin_pct,
+            top_k_popular_replicas=config.catalogue.top_k_popular_replicas,
+            seed=seed,
+        )
+        if not any(b.sku_id and b.quantity > 0 for b in bins):
+            raise HTTPException(
+                status_code=422, detail="No products fit these racks. Add more storage."
+            )
+        warehouse = WarehouseUpdate(preset, layout, bins, count)
+        await pacer.restart(seed=seed, warehouse=warehouse)
+        await ws_manager.broadcast_world()
+        return {**editor_view(layout, preset, count), "status": "applied", "errors": []}
+
     @app.post("/api/control/pause", dependencies=[Depends(verify_auth_token)])
     async def control_pause() -> dict[str, Any]:
         pacer.pause()
+        await ws_manager.broadcast_controls()
         return {"status": "paused", "sim_tick": engine.clock.tick}
 
     @app.post("/api/control/resume", dependencies=[Depends(verify_auth_token)])
     async def control_resume() -> dict[str, Any]:
         pacer.resume()
+        await ws_manager.broadcast_controls()
         return {"status": "resumed", "sim_tick": engine.clock.tick}
 
     @app.post("/api/control/speed", dependencies=[Depends(verify_auth_token)])
     async def control_speed(req: SpeedRequest) -> dict[str, Any]:
         pacer.set_speed(req.multiplier)
+        await ws_manager.broadcast_controls()
         return {"status": "ok", "speed_multiplier": pacer.speed_multiplier}
 
     @app.post("/api/control/step", dependencies=[Depends(verify_auth_token)])
@@ -477,7 +548,9 @@ def create_app(
     @app.post("/api/control/restart", dependencies=[Depends(verify_auth_token)])
     @app.post("/api/control/reset", dependencies=[Depends(verify_auth_token)])
     async def control_restart() -> dict[str, Any]:
-        await pacer.restart()
+        require_live_mode()
+        await pacer.restart(seed=next_seed())
+        await ws_manager.broadcast_world()
         return {
             "status": "restarted",
             "sim_tick": engine.clock.tick,
@@ -536,6 +609,9 @@ def create_app(
 
     @app.post("/api/control/fleet/scale", dependencies=[Depends(verify_auth_token)])
     async def control_scale_fleet(req: ScaleFleetRequest) -> dict[str, Any]:
+        require_live_mode()
+        if reason := engine.fleet_scale_error(req.target_count):
+            raise HTTPException(status_code=409, detail=reason)
         engine.queue_command(ScaleFleetCommand(target_count=req.target_count))
         return {"status": "scale_queued", "target_count": req.target_count}
 
@@ -786,16 +862,7 @@ def create_app(
             probe_cfg.provider_type.strip().lower(),
             probe_provider.current_profile_key,
         }
-        existing_key = ""
-        for k in (
-            orchestrator.ai_provider.current_profile_key,
-            orchestrator.brain_config.cloud.provider_type.strip().lower(),
-            *profile_keys,
-        ):
-            existing_key = orchestrator.credential_store.get_key(k)
-            if existing_key:
-                break
-
+        existing_key = orchestrator.credential_store.get_key(probe_provider.current_profile_key, env_vars=())
         secret_to_use = (
             req_obj.api_key.strip()
             if req_obj.api_key and req_obj.api_key.strip()
@@ -1065,8 +1132,14 @@ def create_app(
     @app.websocket("/ws")
     async def websocket_endpoint(ws: WebSocket) -> None:
         token = ws.query_params.get("token") or ws.headers.get("authorization", "").replace("Bearer ", "")
-        expected_token = os.environ.get("ROBOFLEET_TOKEN", config.server.auth_token)
-        if token and token != expected_token:
+        expected_token = os.environ.get("ROBOFLEET_TOKEN", "").strip()
+        origin = ws.headers.get("origin")
+        same_origin = f"{'https' if ws.url.scheme == 'wss' else 'http'}://{ws.url.netloc}"
+        # Read-only telemetry. Browsers must come from this host or an explicit origin.
+        if origin and origin != same_origin and origin not in cors_origins:
+            await ws.close(code=4003, reason="Origin denied")
+            return
+        if token and not secrets.compare_digest(token.encode(), expected_token.encode()):
             await ws.close(code=4001, reason="Unauthorized")
             return
         client_id = f"client-{uuid.uuid4().hex[:8]}"

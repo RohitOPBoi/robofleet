@@ -1,5 +1,14 @@
+import { identity, operation, product } from "../store/robotActivity";
 import React, { useEffect, useState } from "react";
-import { Battery, Compass, Gauge, Loader2, MapPin, ShieldAlert, X } from "lucide-react";
+import {
+  Battery,
+  Compass,
+  Gauge,
+  Loader2,
+  MapPin,
+  ShieldAlert,
+  X,
+} from "lucide-react";
 import { emergencyStop } from "../services/api";
 import { setStore, useStore } from "../store/useStore";
 
@@ -9,7 +18,7 @@ const formatRobotState = (state: string): string => {
 };
 
 export const SelectedRobotPanel: React.FC = () => {
-  const { robots, selectedRobotId } = useStore();
+  const { robots, selectedRobotId, cameraMode, staticWorld } = useStore();
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -35,8 +44,12 @@ export const SelectedRobotPanel: React.FC = () => {
     }
   };
 
-  const batteryPct = Math.max(0, Math.min(100, Math.round(robot.battery_percent ?? 100)));
-  const isFaulted = robot.state === "FAULTED" || robot.state === "EMERGENCY_STOPPED";
+  const batteryPct = Math.max(
+    0,
+    Math.min(100, Math.round(robot.battery_percent ?? 100)),
+  );
+  const isFaulted =
+    robot.state === "FAULTED" || robot.state === "EMERGENCY_STOPPED";
   const isCharging = robot.state === "CHARGING";
 
   const statusDotClass = isFaulted
@@ -53,20 +66,27 @@ export const SelectedRobotPanel: React.FC = () => {
 
   return (
     <div
-      className="absolute top-4 right-4 w-72 bg-[var(--studio-surface-elevated)] border border-[var(--studio-border-strong)] rounded-2xl backdrop-blur-xl p-4 z-30 text-xs studio-enter text-[var(--studio-text-primary)]"
+      className="cc-selected absolute top-4 right-4 w-72 bg-[var(--studio-surface-elevated)] border border-[var(--studio-border-strong)] rounded-2xl backdrop-blur-xl p-4 z-30 text-xs studio-enter text-[var(--studio-text-primary)]"
       style={{ boxShadow: "var(--studio-shadow-hover)" }}
     >
       {/* Header */}
       <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--studio-border)]">
         <div className="flex items-center gap-2 min-w-0">
-          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${statusDotClass}`} />
+          <span
+            className={`w-2.5 h-2.5 rounded-full shrink-0 ${statusDotClass}`}
+          />
           <span className="font-mono font-semibold text-[var(--studio-text-primary)] text-sm truncate tabular-nums">
-            {robot.id}
+            {identity(robot.id).name} / {robot.id}
           </span>
         </div>
         <button
           type="button"
-          onClick={() => setStore({ selectedRobotId: null })}
+          onClick={() =>
+            setStore({
+              selectedRobotId: null,
+              cameraMode: cameraMode === "follow" ? "orbit" : cameraMode,
+            })
+          }
           className="p-1 rounded-lg text-[var(--studio-text-muted)] hover:text-[var(--studio-text-primary)] hover:bg-stone-900/[0.06] dark:hover:bg-white/10 cursor-pointer studio-btn"
           aria-label="Close robot inspector"
         >
@@ -81,10 +101,30 @@ export const SelectedRobotPanel: React.FC = () => {
           <span
             className={`px-2 py-0.5 rounded-md font-mono font-medium text-[11px] border ${statusBadgeClass}`}
           >
-            {formatRobotState(robot.state)}
+            {operation(robot)}
           </span>
         </div>
 
+        {robot.activity && (
+          <div className="cc-task">
+            <strong>
+              {product(staticWorld, robot)?.name ||
+                robot.activity.sku_id ||
+                operation(robot)}
+            </strong>
+            <small>
+              {[robot.activity.order_ids?.join(", "), robot.activity.station_id]
+                .filter(Boolean)
+                .join(" / ")}
+            </small>
+            {robot.activity.target_cell && (
+              <span>
+                Destination ({robot.activity.target_cell.x},{" "}
+                {robot.activity.target_cell.y})
+              </span>
+            )}
+          </div>
+        )}
         {/* Battery Telemetry */}
         <div>
           <div className="flex items-center justify-between mb-1.5">
@@ -117,7 +157,10 @@ export const SelectedRobotPanel: React.FC = () => {
         <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
           <div className="p-2.5 rounded-xl bg-[var(--studio-surface-subtle)] border border-[var(--studio-border)]">
             <div className="flex items-center gap-1 text-[var(--studio-text-muted)] font-sans text-[10.5px] mb-0.5">
-              <MapPin className="w-3 h-3 text-[#A53420] dark:text-studio-coral" strokeWidth={1.5} />
+              <MapPin
+                className="w-3 h-3 text-[#A53420] dark:text-studio-coral"
+                strokeWidth={1.5}
+              />
               <span>Position</span>
             </div>
             <div className="font-semibold text-[var(--studio-text-primary)] tabular-nums">
@@ -126,7 +169,10 @@ export const SelectedRobotPanel: React.FC = () => {
           </div>
           <div className="p-2.5 rounded-xl bg-[var(--studio-surface-subtle)] border border-[var(--studio-border)]">
             <div className="flex items-center gap-1 text-[var(--studio-text-muted)] font-sans text-[10.5px] mb-0.5">
-              <Compass className="w-3 h-3 text-[var(--studio-text-secondary)]" strokeWidth={1.5} />
+              <Compass
+                className="w-3 h-3 text-[var(--studio-text-secondary)]"
+                strokeWidth={1.5}
+              />
               <span>Heading</span>
             </div>
             <div className="font-semibold text-[var(--studio-text-primary)] tabular-nums">
@@ -138,7 +184,10 @@ export const SelectedRobotPanel: React.FC = () => {
         {/* Speed */}
         <div className="p-2.5 rounded-xl bg-[var(--studio-surface-subtle)] border border-[var(--studio-border)] flex items-center justify-between font-mono text-[11px]">
           <div className="flex items-center gap-1.5 text-[var(--studio-text-muted)] font-sans">
-            <Gauge className="w-3.5 h-3.5 text-[#8F4F0D] dark:text-amber-300" strokeWidth={1.5} />
+            <Gauge
+              className="w-3.5 h-3.5 text-[#8F4F0D] dark:text-amber-300"
+              strokeWidth={1.5}
+            />
             <span>Speed</span>
           </div>
           <div className="font-semibold text-[var(--studio-text-primary)] tabular-nums">

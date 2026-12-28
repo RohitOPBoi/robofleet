@@ -5,7 +5,9 @@ and strict order tote consolidation without mixing.
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
+
 import numpy as np
 
 from robofleet.config.models import PickVerificationConfig
@@ -40,6 +42,7 @@ class ActivePickOperation:
         self.start_tick = start_tick
         self.elapsed_ticks = 0
         self.sku = sku
+        self.bin_id: str | None = None
         self.retries: int = 0
         self.verification_state: PickOutcome = PickOutcome.COMMANDED
         self.confidence: float = 1.0
@@ -81,15 +84,6 @@ class PickingStationManager:
         self.dock_occupant: dict[str, str | None] = {s.station_id: None for s in station_defs}
         self.robot_queues: dict[str, list[str]] = {s.station_id: [] for s in station_defs}
         self.active_picks: dict[str, list[ActivePickOperation]] = {s.station_id: [] for s in station_defs}
-        self.base_pick_time_ticks = base_pick_time_ticks
-        self.consolidation_time_ticks = consolidation_time_ticks
-        self.max_queue_capacity = max_queue_capacity
-
-        # Per-station dynamic tracking
-        self.dock_occupant: dict[str, str | None] = {s.station_id: None for s in station_defs}
-        self.robot_queues: dict[str, list[str]] = {s.station_id: [] for s in station_defs}
-        self.active_picks: dict[str, list[ActivePickOperation]] = {s.station_id: [] for s in station_defs}
-
         # Order consolidation buffer: order_id -> dict of sku_id -> count picked
         self.order_consolidation: dict[str, dict[str, int]] = {}
         self.order_consolidation_started: dict[str, int] = {}
@@ -368,10 +362,10 @@ class PickingStationManager:
     def is_order_fully_consolidated(self, order: Order) -> bool:
         """Strict non-mixing invariant: order only complete when all required lines are present."""
         picked_dict = self.order_consolidation.get(order.order_id, {})
+        required: dict[str, int] = {}
         for line in order.lines:
-            if picked_dict.get(line.sku_id, 0) < line.quantity:
-                return False
-        return True
+            required[line.sku_id] = required.get(line.sku_id, 0) + line.quantity
+        return all(picked_dict.get(sku, 0) >= qty for sku, qty in required.items())
 
     def get_station_utilization(self, station_id: str) -> float:
         if self.total_ticks <= 0:

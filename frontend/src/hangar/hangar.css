@@ -1,0 +1,822 @@
+.bay,
+.bay-loading {
+  --ink: #1c1d1b;
+  --line: #22231e32;
+  --ember: #ff5412;
+  --rail: clamp(24px, 5.1vw, 140px);
+  font-family: "Manrope Variable", Arial, sans-serif;
+  background: #e9e8e2;
+  color: var(--ink);
+  isolation: isolate;
+}
+.bay-loading {
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+}
+.bay {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: clamp(74px, 10.4vh, 119px) minmax(0, 1fr) auto;
+  padding: 0 var(--rail) 3.6vh;
+  overflow: hidden;
+  position: relative;
+  background: radial-gradient(
+    ellipse at 66% 40%,
+    #f8f7f1 0,
+    #ecebe5 50%,
+    #e4e3dd 100%
+  );
+}
+.bay::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0.045;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23g)' opacity='.87' d='M0 0h160v160H0z'/%3E%3C/svg%3E");
+}
+.bay :is(button, a) {
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    color 0.18s,
+    background-color 0.24s,
+    transform 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.35),
+    box-shadow 0.23s;
+}
+.bay :is(button, a, canvas):focus-visible {
+  outline: 3px solid #bc3c05;
+  outline-offset: 4px;
+}
+.bay :is(button, a):active {
+  transform: scale(0.96);
+}
+.bay-head,
+.bay-head nav,
+.bay-head button,
+.bay-head a,
+.bay-act,
+.bay-cycle,
+.bay-cycle button,
+.bay-meta,
+.bay-meta span,
+.bay-cast button,
+.bay-kicker,
+.bay-guide,
+.bay-tools button {
+  display: flex;
+  align-items: center;
+}
+.bay-head,
+.bay-meta {
+  justify-content: space-between;
+}
+.bay-head {
+  border-bottom: 1px solid var(--line);
+  z-index: 3;
+  position: relative;
+}
+.bay-mark {
+  gap: 0.37em;
+  font-size: clamp(25px, 2vw, 42px);
+  letter-spacing: -0.065em;
+  font-weight: 900;
+}
+.bay-mark svg {
+  width: 1.48em;
+  height: auto;
+}
+.bay-head nav {
+  gap: clamp(22px, 3vw, 65px);
+  height: 100%;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.bay-head nav button,
+.bay-head a {
+  font-size: clamp(14px, 1.05vw, 20px);
+  gap: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.bay-head nav button {
+  color: #666864;
+  height: 100%;
+  position: relative;
+}
+.bay-head nav button svg {
+  width: 1.22em;
+}
+.bay-head nav button[aria-pressed="true"],
+.bay-head nav button:hover {
+  color: #101110;
+}
+.bay-head nav button:after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 3px;
+  background: var(--ink);
+  transform: scaleX(0);
+  transition: transform 0.28s cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+.bay-head nav button[aria-pressed="true"]:after {
+  transform: scaleX(1);
+}
+.bay-head a {
+  background: var(--ink);
+  color: #fafaf6;
+  border-radius: 100px;
+  padding: 0.95em 1.55em;
+  gap: 1em;
+  box-shadow:
+    inset 0 1px 2px #ffffff38,
+    0 3px 7px #1414141c;
+}
+.bay-head a svg {
+  transition: transform 0.2s;
+}
+.bay-head a:hover svg {
+  transform: translate(2px, -2px);
+}
+.bay-main {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 0;
+}
+.bay-copy {
+  position: relative;
+  width: 36%;
+  pointer-events: none;
+  z-index: 1;
+  margin-left: 1.4vw;
+}
+.bay-copy button {
+  pointer-events: auto;
+}
+.bay-kicker,
+.bay-meta,
+.bay-guide,
+.bay-cycle span,
+.bay-index,
+.rf-kicker {
+  font:
+    600 clamp(11px, 0.87vw, 16px)/1.2 Consolas,
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+.bay-kicker {
+  gap: 14px;
+  animation: bay-in 0.43s both;
+}
+.bay-kicker i,
+.bay-meta i {
+  display: block;
+  height: 1em;
+  width: 3.1em;
+  transform: skew(-22deg);
+  background: repeating-linear-gradient(
+    90deg,
+    var(--unit) 0 13%,
+    transparent 13% 22%
+  );
+}
+.bay-copy h1 {
+  font:
+    400 min(12.3vw, 20.7vh)/1.07 Anton,
+    Impact,
+    sans-serif;
+  letter-spacing: -0.042em;
+  text-transform: uppercase;
+  margin: 0.1em 0 0.12em -0.026em;
+  animation: bay-title 0.56s cubic-bezier(0.15, 0.92, 0.3, 1) both;
+}
+.bay-copy h1 span {
+  color: var(--unit);
+}
+.bay-copy p {
+  font-size: clamp(15px, min(1.34vw, 2.17vh), 24px);
+  line-height: 1.55;
+  font-weight: 580;
+  color: #4b4c48;
+  max-width: 33ch;
+  text-wrap: pretty;
+  animation: bay-in 0.48s 0.06s both;
+}
+.bay-act {
+  margin-top: 3vh;
+  border-radius: 100px;
+  font-size: clamp(15px, 1.13vw, 21px);
+  font-weight: 850;
+  letter-spacing: -0.02em;
+  padding: 1.03em 1.7em;
+  gap: 1em;
+  background: var(--unit);
+  color: #161616;
+  box-shadow:
+    inset 0 2px 2px #ffffff63,
+    inset 0 -3px 4px #531d0025,
+    0 6px 10px -4px color-mix(in srgb, var(--unit) 48%, transparent);
+}
+.bay-act svg {
+  height: 1em;
+  width: 1em;
+}
+.bay-act[aria-pressed="true"],
+.bay-act:hover {
+  background: var(--ink);
+  color: white;
+  transform: translateY(-2px);
+}
+.bay-cycle {
+  gap: 10px;
+  margin-top: 4.3vh;
+}
+.bay-cycle button,
+.bay-tools button {
+  justify-content: center;
+  width: clamp(40px, 3.2vw, 58px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #1c1d1b55;
+}
+.bay-cycle button:hover,
+.bay-tools button:hover,
+.bay-tools button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+  transform: translateY(-2px);
+}
+.bay-cycle svg,
+.bay-tools svg {
+  width: 46%;
+}
+.bay-cycle span {
+  margin-left: 12px;
+  font-size: clamp(13px, 1vw, 20px);
+  letter-spacing: 0.025em;
+}
+.bay-cycle b {
+  padding: 0 5px;
+  font-weight: 400;
+  color: #767771;
+}
+.bay-art {
+  position: absolute;
+  right: -1.4vw;
+  top: 0;
+  bottom: 0;
+  width: 66%;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+}
+.bay-art canvas,
+.bay-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+  object-fit: contain;
+  z-index: 1;
+}
+.bay-art canvas:active {
+  cursor: grabbing;
+}
+.bay-poster {
+  animation: bay-in 0.35s;
+  pointer-events: none;
+}
+.bay-figure {
+  position: absolute;
+  top: 5%;
+  right: 7%;
+  font: 400 min(16vw, 24vh)/1 Anton;
+  letter-spacing: -0.06em;
+  color: transparent;
+  -webkit-text-stroke: 1px #32332e47;
+  animation: bay-in 0.5s;
+  z-index: -1;
+}
+.bay-orbit {
+  position: absolute;
+  height: 82%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px dashed #1c231c3b;
+  transform: rotate(-26deg);
+  transition: transform 0.7s cubic-bezier(0.16, 0.9, 0.25, 1);
+  z-index: -2;
+}
+.bay-orbit:before {
+  content: "";
+  position: absolute;
+  inset: 5.5%;
+  border: 1px solid #1c231c24;
+  border-radius: 50%;
+}
+.bay-orbit:after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: var(--unit);
+  transform: rotate(-33deg);
+}
+.bay-orbit i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2.5%;
+  height: 2.5%;
+  background:
+    linear-gradient(#535650, #535650) center / 100% 1px no-repeat,
+    linear-gradient(#535650, #535650) center / 1px 100% no-repeat;
+  transform: translate(-50%, -50%) rotate(var(--a)) translateY(-2000%);
+}
+.bay-orbit i:nth-child(1) {
+  --a: 0deg;
+}
+.bay-orbit i:nth-child(2) {
+  --a: 90deg;
+}
+.bay-orbit i:nth-child(3) {
+  --a: 180deg;
+}
+.bay-orbit i:nth-child(4) {
+  --a: 270deg;
+}
+.is-floor .bay-orbit {
+  transform: rotateX(58deg) scale(1.15);
+}
+.zoomed .bay-orbit {
+  transform: rotate(40deg) scale(1.1);
+}
+.zoomed .bay-poster {
+  transform: scale(1.32);
+  transform-origin: 50% 22%;
+}
+.bay-guide {
+  position: absolute;
+  right: 4%;
+  bottom: 6%;
+  gap: 9px;
+  color: #555652;
+  letter-spacing: 0.06em;
+  font-size: clamp(10px, 0.75vw, 15px);
+  pointer-events: none;
+  z-index: 2;
+}
+.bay-tools {
+  position: absolute;
+  right: 4%;
+  top: 48%;
+  display: grid;
+  gap: 10px;
+  z-index: 2;
+}
+.bay-tools button {
+  background: #eeede8aa;
+  backdrop-filter: blur(8px);
+}
+.bay footer {
+  position: relative;
+  z-index: 2;
+}
+.bay-meta {
+  margin-bottom: 1.6vh;
+  font-size: clamp(10px, 0.78vw, 15px);
+}
+.bay-meta span {
+  gap: 10px;
+}
+.bay-meta span + span {
+  color: #656660;
+  letter-spacing: 0.048em;
+}
+.bay-meta i {
+  width: 0.65em;
+  height: 0.65em;
+  transform: none;
+  background: var(--ember);
+}
+.bay-cast {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.25vw;
+}
+.bay-cast button {
+  position: relative;
+  overflow: hidden;
+  height: clamp(86px, 13vh, 150px);
+  text-align: left;
+  border-radius: 18px;
+  background: #deddd6;
+  box-shadow:
+    inset 0 2px 6px #22221717,
+    inset 0 -1px 1px #ffffffb3;
+}
+.bay-cast button[aria-pressed="true"] {
+  color: #faf9f4;
+  background: var(--ink);
+  box-shadow:
+    0 6px 14px -6px #19191357,
+    inset 0 2px 3px #ffffff45;
+}
+.bay-cast button:hover .bay-thumb img,
+.bay-cast button[aria-pressed="true"] .bay-thumb img {
+  transform: translateY(-5%) rotate(-3deg);
+}
+.bay-thumb {
+  width: 43%;
+  height: 100%;
+  position: relative;
+  flex-shrink: 0;
+}
+.bay-thumb img {
+  width: 136%;
+  height: auto;
+  max-width: none;
+  position: absolute;
+  top: 14%;
+  left: -21%;
+  transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.35, 1.4);
+}
+.bay-cast b,
+.bay-cast small {
+  display: block;
+  white-space: nowrap;
+}
+.bay-cast b {
+  font-size: clamp(18px, 1.53vw, 34px);
+  letter-spacing: -0.045em;
+  font-weight: 850;
+}
+.bay-cast small {
+  font-size: clamp(11px, 0.9vw, 18px);
+  font-weight: 650;
+  opacity: 0.74;
+}
+.bay-cast button > span:not(.bay-index) {
+  margin-left: 4%;
+  position: relative;
+}
+.bay-index {
+  position: absolute;
+  right: 6%;
+  top: 14%;
+  opacity: 0.6;
+}
+.bay-cast button[aria-pressed="true"] .bay-index {
+  color: var(--tint);
+  opacity: 1;
+}
+@keyframes bay-in {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+}
+@keyframes bay-title {
+  from {
+    opacity: 0;
+    transform: translateX(-0.22em) skew(-7deg);
+    clip-path: inset(0 95% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@media (max-width: 980px) {
+  .bay {
+    --rail: 3vw;
+  }
+  .bay-index {
+    display: none;
+  }
+  .bay-copy {
+    width: 40%;
+  }
+  .bay-orbit {
+    height: auto;
+    width: 89%;
+  }
+  .bay-tools {
+    right: 1%;
+  }
+  .bay-head nav {
+    gap: 18px;
+  }
+  .bay-head nav svg {
+    display: none;
+  }
+  .bay-head a {
+    font-size: 13px;
+    padding: 0.8em 1.2em;
+  }
+  .bay-figure {
+    font-size: 16vw;
+  }
+  .bay-guide {
+    right: 2%;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait), (max-width: 570px) {
+  .bay {
+    --rail: 5vw;
+    grid-template-rows: 108px auto auto;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: space-between;
+    min-height: 0;
+    overflow: hidden auto;
+    padding-bottom: 16px;
+  }
+  .bay-head {
+    align-content: space-evenly;
+    flex-wrap: wrap;
+    gap: 0;
+    height: 108px;
+  }
+  .bay-head nav {
+    height: 40px;
+    left: auto;
+    position: relative;
+    transform: none;
+    width: 100%;
+    order: 3;
+    justify-content: center;
+    gap: 36px;
+    margin-bottom: -7px;
+  }
+  .bay-head nav button {
+    font-size: 13px;
+  }
+  .bay-head nav svg {
+    display: block;
+  }
+  .bay-head a {
+    font-size: 12px;
+  }
+  .bay-mark {
+    font-size: 22px;
+  }
+  .bay-main {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: auto;
+    flex-shrink: 0;
+  }
+  .bay-art {
+    position: relative;
+    width: 100%;
+    height: clamp(265px, 43dvh, 76vw);
+    right: 0;
+  }
+  .bay-orbit {
+    height: 81%;
+    width: auto;
+  }
+  .bay-figure {
+    font-size: 22vw;
+    right: 4%;
+  }
+  .bay-guide {
+    font-size: 8px;
+    bottom: 2%;
+    right: 1%;
+  }
+  .bay-guide svg {
+    width: 15px;
+  }
+  .bay-tools {
+    right: 0;
+    top: 43%;
+  }
+  .bay-tools button {
+    width: 34px;
+  }
+  .bay-copy {
+    width: 100%;
+    margin: 0;
+    padding: 8px 0 18px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .bay-kicker {
+    font-size: 10px;
+    grid-column: 1/-1;
+    gap: 8px;
+  }
+  .bay-copy h1 {
+    font-size: clamp(52px, 15.5vw, 85px);
+    margin: 0.1em 0 0.14em;
+  }
+  .bay-copy p {
+    font-size: 14px;
+    grid-column: 1/-1;
+    max-width: 100%;
+    line-height: 1.4;
+  }
+  .bay-act {
+    font-size: 13px;
+    margin: 0;
+    grid-row: 2;
+    grid-column: 2;
+    padding: 1em 1.3em;
+    gap: 8px;
+  }
+  .bay-cycle {
+    display: none;
+  }
+  .bay-meta {
+    font-size: 9px;
+    margin-bottom: 10px;
+  }
+  .bay-meta span + span {
+    font-size: 0;
+    gap: 0;
+  }
+  .bay-meta span + span svg {
+    display: none;
+  }
+  .bay-meta span + span:after {
+    content: "Concept models";
+    font-size: 9px;
+  }
+  .bay-cast {
+    gap: 7px;
+  }
+  .bay-cast button {
+    height: clamp(82px, 11vh, 140px);
+    display: flex;
+    flex-direction: column;
+    border-radius: 12px;
+    justify-content: flex-end;
+  }
+  .bay-thumb {
+    width: 100%;
+    height: 68%;
+    overflow: hidden;
+  }
+  .bay-thumb img {
+    width: 112%;
+    left: -6%;
+    top: 4%;
+  }
+  .bay-cast button > span:not(.bay-index) {
+    margin: 0;
+    font-size: 13px;
+    height: 32%;
+    display: flex;
+    align-items: center;
+  }
+  .bay-cast b {
+    font-size: 13px;
+  }
+  .bay-cast small {
+    display: none;
+  }
+}
+@media (max-height: 650px) and (orientation: landscape) and (min-width: 571px) {
+  .bay {
+    grid-template-rows: 14vh 1fr auto;
+    padding-bottom: 2vh;
+    overflow: hidden auto;
+    min-height: 100dvh;
+  }
+  .bay-head nav {
+    height: 100%;
+  }
+  .bay-head a,
+  .bay-head nav button,
+  .bay-kicker {
+    font-size: 11px;
+  }
+  .bay-mark {
+    font-size: 18px;
+  }
+  .bay-copy h1 {
+    font-size: 15vh;
+  }
+  .bay-copy p {
+    font-size: 12px;
+    line-height: 1.32;
+  }
+  .bay-act {
+    margin-top: 2vh;
+    padding: 0.6em 1em;
+    font-size: 12px;
+  }
+  .bay-cycle,
+  .bay-meta,
+  .bay-guide {
+    display: none;
+  }
+  .bay-cast button {
+    height: 18vh;
+  }
+  .bay-cast small {
+    display: none;
+  }
+  .bay-cast b {
+    font-size: 15px;
+  }
+  .bay-orbit {
+    height: 80%;
+    width: auto;
+  }
+  .bay-tools button {
+    width: 30px;
+  }
+}
+
+.bay-art canvas,
+.bay-poster {
+  mask-image: linear-gradient(to bottom, black 94%, transparent);
+}
+.bay-head a:hover {
+  background: #393a36;
+}
+.bay-act:focus-visible,
+.bay-tools button:focus-visible {
+  outline-offset: 3px;
+}
+.bay-index {
+  font-weight: bold;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .bay-art {
+    height: clamp(265px, 43dvh, 94vw);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bay-poster {
+    animation: none;
+  }
+}
+
+.bay-art {
+  overflow: clip;
+}
+.bay-guide {
+  background: transparent;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .bay-main {
+    display: grid;
+    grid-template-rows: auto auto;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+  }
+  .bay-copy {
+    min-height: 147px;
+  }
+  .bay-act {
+    padding: 0.96em 1em;
+    white-space: nowrap;
+    font-size: clamp(11px, 3.3vw, 14px);
+  }
+  .bay-copy h1 {
+    font-size: clamp(43px, 14.3vw, 85px);
+  }
+  .bay-art {
+    height: clamp(210px, 43dvh, 94vw);
+  }
+  .bay-copy p {
+    font-size: clamp(12px, 3.6vw, 16px);
+  }
+}
+@media (max-width: 760px) and (max-height: 690px) and (orientation: portrait) {
+  .bay {
+    grid-template-rows: 88px auto auto;
+    padding-bottom: 8px;
+  }
+  .bay-head {
+    height: 88px;
+  }
+  .bay-art {
+    height: clamp(202px, 38dvh, 270px);
+  }
+  .bay-copy {
+    min-height: 0;
+    padding-bottom: 12px;
+  }
+  .bay-meta {
+    margin-bottom: 6px;
+  }
+  .bay-cast button {
+    height: 74px;
+  }
+}

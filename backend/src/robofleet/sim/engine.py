@@ -7,15 +7,17 @@ order lifecycle progression, and real-time operations KPI tracking.
 from __future__ import annotations
 
 from typing import Any
+
 import numpy as np
 
+import robofleet.fleet.strategies  # noqa: F401 (trigger strategy registrations)
 from robofleet.audit.database import AuditDatabase
 from robofleet.audit.exceptions_queue import ExceptionsQueue
 from robofleet.chaos.engine import ChaosEngine
 from robofleet.config.models import ScenarioConfig
 from robofleet.contracts.alert import Alert, AlertCategory, AlertSeverity
 from robofleet.contracts.catalogue import Bin, Sku
-from robofleet.contracts.chaos import ExceptionItem, PickOutcome
+from robofleet.contracts.chaos import ExceptionItem
 from robofleet.contracts.commands import (
     BlockCellsCommand,
     ClearFaultCommand,
@@ -37,7 +39,7 @@ from robofleet.fleet.metrics import OperationsMetricTracker
 from robofleet.fleet.station import PickingStationManager
 from robofleet.fleet.task_manager import TaskManager
 from robofleet.interfaces.protocols import OrderSource
-from robofleet.registry.generic import planner_registry, strategy_registry
+from robofleet.registry.generic import strategy_registry
 from robofleet.replenishment.recommender import ReplenishmentManager, ReslottingRecommender
 from robofleet.rules.engine import RuleEngine
 from robofleet.sim.clock import SimClock
@@ -46,7 +48,6 @@ from robofleet.sim.planner import AStarFlowPlanner
 from robofleet.sim.reservation_planner import ReservationAStarPlanner
 from robofleet.sim.rng import RandomStreamManager
 from robofleet.sim.safety import SafetyGuard
-import robofleet.fleet.strategies  # noqa: F401 (trigger strategy registrations)
 
 
 class SimEngine:
@@ -280,40 +281,54 @@ class SimEngine:
     def queue_command(self, cmd: CommandUnion) -> None:
         self.command_queue.append(cmd)
 
-    def scale_fleet(self, target_count: int) -> None:
-        """Dynamically scales active AMR fleet size at runtime (P3-A10)."""
-        target_count = max(1, min(100, target_count))
-        curr_count = len(self.robots)
-        if target_count == curr_count:
-            return
+    def _free_spawn_cells(self) -> list[Coordinate]:
+        occupied = {r.cell.as_tuple() for r in self.robots}
+        occupied.update(r.motion.to_cell.as_tuple() for r in self.robots if r.motion)
+        return sorted(
+            (pos for pos in self.layout.parking_cells
+             if pos.as_tuple() not in occupied | self.held_zone_cells
+             and self.safety_guard.is_cell_walkable(pos)),
+            key=lambda pos: (pos.y, pos.x),
+        )
 
-        if target_count > curr_count:
-            parking_candidates = sorted(self.layout.parking_cells, key=lambda c: (c.y, c.x))
-            for i in range(curr_count, target_count):
-                r_id = f"R-{i + 1:03d}"
-                spawn_pos = (
-                    parking_candidates[i % len(parking_candidates)]
-                    if parking_candidates
-                    else Coordinate(x=1, y=1)
-                )
-                robot = Robot(
-                    robot_id=r_id,
-                    kind="standard_amr",
-                    cell=spawn_pos,
-                    heading=Heading.N,
-                    state=RobotState.IDLE,
-                    battery_pct=100.0,
-                )
+    def _retirable_robots(self) -> list[Robot]:
+        return [
+            r for r in reversed(self.robots)
+            if not r.current_task_id and not r.carrying and not r.fault
+            and (not r.motion or r.motion.progress_permille == 1000)
+            and r.state in (RobotState.IDLE, RobotState.CHARGING)
+        ]
+
+    def fleet_scale_error(self, target_count: int) -> str | None:
+        """Check before queueing and again at application, when cells may have changed."""
+        count = len(self.robots)
+        if not 1 <= target_count <= 100:
+            return "Choose a fleet size from 1 to 100."
+        if target_count > count:
+            if target_count > len(self.layout.parking_cells):
+                return f"This layout supports {len(self.layout.parking_cells)} parked robots."
+            if target_count - count > len(self._free_spawn_cells()):
+                return "No free parking bay. Clear an obstruction or wait for a robot to leave."
+        if count - target_count > len(self._retirable_robots()):
+            return "Wait for enough robots to finish their assignments before reducing the fleet."
+        return None
+
+    def scale_fleet(self, target_count: int) -> None:
+        """Resize all-or-nothing without sharing cells or abandoning work."""
+        if reason := self.fleet_scale_error(target_count):
+            self.emit_event("fleet.scale_rejected", {"target_count": target_count, "reason": reason})
+            return
+        delta = target_count - len(self.robots)
+        if delta > 0:
+            for spawn_pos in self._free_spawn_cells()[:delta]:
+                # Preserve identity across repeated shrink/grow cycles and command history.
+                r_id = f"R-{len(self.visited_cells_per_robot) + 1:03d}"
+                robot = Robot(robot_id=r_id, cell=spawn_pos)
                 self.robots.append(robot)
-                self.visited_cells_per_robot[r_id] = {(spawn_pos.x, spawn_pos.y)}
+                self.visited_cells_per_robot[r_id] = {spawn_pos.as_tuple()}
                 self.emit_event("fleet.robot_spawned", {"robot_id": r_id, "cell": spawn_pos.model_dump()})
-        else:
-            # Safely retire idle robots without active orders
-            removable = [
-                r for r in self.robots if r.current_task_id is None and r.state in (RobotState.IDLE, RobotState.CHARGING)
-            ]
-            to_retire = removable[: (curr_count - target_count)]
-            for r in to_retire:
+        elif delta < 0:
+            for r in self._retirable_robots()[:-delta]:
                 self.robots.remove(r)
                 self.emit_event("fleet.robot_retired", {"robot_id": r.robot_id})
 
@@ -440,7 +455,8 @@ class SimEngine:
         # Step 2: Chaos Engine, Exceptions Queue, Replenishment and Reslotting (Phase 6)
         self.chaos_engine.step(self.clock.tick)
         self.exceptions_queue.step(self.clock.tick)
-        self.replenishment_mgr.step(self.clock.tick)
+        replenished = self.replenishment_mgr.step(self.clock.tick)
+        self.task_mgr.units_received += sum(quantity for _, quantity in replenished)
         self.reslot_recommender.step(self.clock.tick)
 
         # Step 3: Order source polling
@@ -477,6 +493,14 @@ class SimEngine:
                             "deadline_tick": order.deadline_tick,
                         },
                     )
+
+        # Keep assignment reachability aligned with the motion planner.
+        self.task_mgr.blocked_cells = self.safety_guard.blocked_cells | self.held_zone_cells
+        self.task_mgr.stopped_robots = {
+            r.robot_id for r in self.robots
+            if self.safety_guard.e_stop_all or r.robot_id in self.safety_guard.e_stop_robots
+            or self.safety_guard.grid[r.cell.as_tuple()].zone in self.safety_guard.e_stop_zones
+        }
 
         # Step 4: Dispatcher / Strategy
         if hasattr(self.dispatcher, "dispatch"):
@@ -529,10 +553,17 @@ class SimEngine:
             self.emit_event("sim.deadlock_detected", {"robot_id": d_id})
 
         # Step 6: SafetyGuard validates and commits moves
+        paced = self.config.dispatcher.params.get("pace_motion", False) and isinstance(self.planner, AStarFlowPlanner)
         denials = self.safety_guard.validate_and_apply_moves(
             robots=self.robots,
             intents=intents,
+            travel_ticks=self.layout.cell_size_m * self.clock.tick_hz / self.config.physics.robot_speed_mps if paced else 1,
+            turn_cost_ticks=self.config.physics.turn_cost_ticks if paced else 0,
         )
+        if paced:
+            for robot in self.robots:
+                moving = robot.motion is not None and robot.motion.progress_permille > 0
+                robot.ext["speed_mps"] = self.config.physics.robot_speed_mps if moving and robot.state == RobotState.MOVING else 0.0
         for denial in denials:
             self.emit_event("safety.move_denied", denial)
 
@@ -540,20 +571,30 @@ class SimEngine:
         orders_by_id = {o.order_id: o for o in self.orders}
 
         # 7a: Advance active station picks and inventory decrements
+        sources = {
+            (p.order_id, p.sku_id): self.task_mgr.bins.get(p.bin_id)
+            for queue in self.station_mgr.active_picks.values()
+            for p in queue[:1] if p.bin_id
+        }
         completed_picks = self.station_mgr.step_picks(self.clock.tick, orders_by_id)
         for ord_id, sku_id, qty in completed_picks:
             order = orders_by_id.get(ord_id)
             if order:
                 for line in order.lines:
                     if line.sku_id == sku_id and line.status == "PENDING":
+                        # The supervisor reserves a particular physical replica.
+                        # Older strategies only identify the SKU.
+                        source = sources.get((ord_id, sku_id))
+                        if source is None:
+                            source = next((b for b in self.bins if b.sku_id == sku_id and b.quantity >= qty), None)
+                        if not source or source.sku_id != sku_id or source.quantity < qty:
+                            line.status = "SHORT"
+                            order.status = OrderStatus.FAILED_PARTIAL
+                            break
+                        source.quantity -= qty
                         line.status = "PICKED"
                         line.picked_quantity += qty
                         self.task_mgr.units_in_flight += qty
-                        # Decrement bin physical inventory
-                        for b in self.bins:
-                            if b.sku_id == sku_id and b.quantity >= qty:
-                                b.quantity -= qty
-                                break
                         self.emit_event(
                             "station.pick_completed",
                             {"order_id": ord_id, "sku_id": sku_id, "quantity": qty},
@@ -634,7 +675,7 @@ class SimEngine:
         # 7d: Handle stock-out restock for terminal FAILED_PARTIAL orders
         for order in self.orders:
             if order.status == OrderStatus.FAILED_PARTIAL and not getattr(order, "_restocked", False):
-                setattr(order, "_restocked", True)
+                order._restocked = True
                 for line in order.lines:
                     if line.picked_quantity > 0:
                         self.task_mgr.units_in_flight = max(0, self.task_mgr.units_in_flight - line.picked_quantity)
@@ -646,7 +687,7 @@ class SimEngine:
         # 7e: Update robot battery & visited cells
         for robot in self.robots:
             self.visited_cells_per_robot[robot.robot_id].add(robot.cell.as_tuple())
-            if robot.cell.as_tuple() in self.charger_cells:
+            if robot.cell.as_tuple() in self.charger_cells and not (robot.motion and robot.motion.progress_permille < 1000):
                 robot.state = RobotState.CHARGING
                 robot.battery_pct = min(
                     100.0,
@@ -663,6 +704,34 @@ class SimEngine:
                     robot.battery_pct = max(
                         0.0, robot.battery_pct - self.config.battery.drain_idle_per_tick
                     )
+
+        # Live and recorded snapshots expose the same per-robot work context.
+        durations = getattr(self.dispatcher, "durations", {})
+        paths = getattr(self.planner, "_cached_paths", getattr(self.planner, "planned_paths", {}))
+        for r in self.robots:
+            task = self.task_mgr.get_task(r.current_task_id) if r.current_task_id else None
+            if not task:
+                r.ext.pop("activity", None)
+                continue
+            source_bin = self.task_mgr.bins.get(task.bin_id or "")
+            path = paths.get(r.robot_id, [])
+            target = destinations.get(r.robot_id, r.cell)
+            if r.motion and r.motion.progress_permille < 1000:
+                path = [r.cell, *path] if path and path[0] == r.motion.to_cell else [r.cell, r.motion.to_cell]
+            r.ext["activity"] = {
+                "task_type": task.task_type.value,
+                "order_ids": task.order_ids,
+                "sku_id": task.sku_id,
+                "quantity": task.quantity,
+                "bin_id": task.bin_id,
+                "bin_cell": source_bin.cell.model_dump() if source_bin else None,
+                "level": source_bin.level if source_bin else None,
+                "station_id": task.station_id,
+                "dwell_ticks": task.dwell_ticks,
+                "dwell_total": durations.get(task.task_type, 0),
+                "target_cell": target.model_dump(),
+                "route": [cell.model_dump() for cell in path[1:33]] if path and path[0] == r.cell else [],
+            }
 
         # Step 8: Evaluate alert rules
         self._evaluate_alerts()

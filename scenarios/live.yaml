@@ -1,0 +1,32 @@
+# Interactive server defaults. Benchmark scenarios keep their fixed seeds.
+scenario_name: live
+robot_count: 6
+layout:
+  parking_count: 8
+  rack_rows: 3
+physics:
+  robot_speed_mps: 2.2
+  turn_cost_ticks: 2
+catalogue:
+  sku_count: 320
+  top_k_popular_replicas: 24
+orders:
+  demand_profile: profiles/live.yaml
+fulfilment:
+  base_pick_time_ticks: 14
+  consolidation_time_ticks: 12
+  supervisor_handoff_base_ticks: 15
+  rider_arrival_rate_per_hr: 480
+dispatcher:
+  type: robot_supervisor
+  params:
+    pace_motion: true
+    pickup_ticks: 10
+    handoff_ticks: 10
+    return_ticks: 8
+planner:
+  type: astar_flow
+  params:
+    replan_wait_ticks: 4
+    yield_wait_ticks: 12
+    deadlock_threshold_ticks: 36

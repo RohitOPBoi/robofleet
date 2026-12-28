@@ -1,267 +1,227 @@
-/**
- * Racks3D: True hardware-instanced procedural warehouse storage racks with level boards & bins.
- * Renders hundreds of shelf cells with <12 draw calls across the entire dark store.
- */
-
-import React, { useMemo, useEffect, useRef } from "react";
-import * as THREE from "three";
+import { useFrame } from "@react-three/fiber";
+import { useLayoutEffect, useMemo, useRef } from "react";
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { useStore } from "../../store/useStore";
+import { position } from "../../store/robotActivity";
+import type { Coordinate } from "../../types/generated";
 
-// Geometries
-const uprightGeometry = new THREE.BoxGeometry(0.06, 2.2, 0.06);
-const shelfBeamGeometry = new THREE.BoxGeometry(0.88, 0.04, 0.78);
-const binGeometry = new THREE.BoxGeometry(0.32, 0.22, 0.3);
+const colors = { AMBIENT: 0x484842, CHILLED: 0x5b7471, FROZEN: 0x597e88 };
+type Module = keyof typeof colors | "WALL";
+interface LayoutCell {
+  cell_type: string;
+  zone?: keyof typeof colors;
+  pos?: Coordinate;
+  coord?: Coordinate;
+}
 
-// Shared materials (Light Architectural Racks with Vibrant Pop Bins)
-const ambientRackMat = new THREE.MeshStandardMaterial({
-  color: 0xe2e8f0, // Clean architectural aluminum off-white
-  roughness: 0.25,
-  metalness: 0.65,
-});
+// Bake one reusable mesh per thermal zone and one for the interior barriers.
+// A complete cell can then move in the cutaway without separating its bins.
+function fixture(kind: Module) {
+  const parts: T.BufferGeometry[] = [];
+  function box(
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    r = 0,
+  ) {
+    const part = r
+      ? new RoundedBoxGeometry(w, h, d, 1, r)
+      : new T.BoxGeometry(w, h, d).toNonIndexed();
+    part.translate(x, y, z);
+    const count = part.getAttribute("position").count;
+    const paint = new T.Color(color);
+    const shades = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) paint.toArray(shades, 3 * i);
+    part.setAttribute("color", new T.BufferAttribute(shades, 3));
+    parts.push(part);
+  }
 
-const chilledRackMat = new THREE.MeshStandardMaterial({
-  color: 0x93c5fd, // Light icy blue frame
-  roughness: 0.25,
-  metalness: 0.7,
-});
+  if (kind === "WALL") {
+    // Continuous kick plates and a chamfered cap meet at 90-degree corners.
+    box(0x2c2d2c, 0, 0.13, 0, 0.997, 0.26, 0.997, 0.035);
+    box(0x797a74, 0, 0.67, 0, 0.94, 1.0, 0.94, 0.065);
+    box(0x393b3a, 0, 1.12, 0, 0.969, 0.23, 0.969, 0.04);
+    box(0xff5712, 0, 1.15, 0, 0.98, 0.09, 0.98, 0.017);
+    box(0xe3dfd0, 0, 1.29, 0, 0.996, 0.15, 0.996, 0.045);
+    for (const x of [-0.32, 0.32])
+      for (const z of [-0.32, 0.32])
+        box(0x484842, x, 1.366, z, 0.061, 0.014, 0.061);
+  } else {
+    const frame = colors[kind];
+    for (const x of [-0.4, 0.4])
+      for (const z of [-0.35, 0.35]) box(frame, x, 1.1, z, 0.06, 2.2, 0.06);
+    for (const y of [0.2, 0.9, 1.6]) box(frame, 0, y, 0, 0.88, 0.04, 0.78);
+    for (const [x, y, c] of [
+      [-0.2, 0.34, 0xefe9d6],
+      [0.2, 0.34, 0xff5916],
+      [-0.2, 1.04, 0xbcaa8b],
+      [0.2, 1.04, 0x85847c],
+      [0, 1.74, 0xefe9d6],
+    ]) {
+      box(c, x, y, 0, 0.32, 0.22, 0.3, 0.025);
+      for (const side of [-1, 1])
+        box(0x454642, x, y + 0.028, side * 0.15, 0.112, 0.033, 0.012);
+    }
+  }
+  return mergeGeometries(parts);
+}
 
-const frozenRackMat = new THREE.MeshStandardMaterial({
-  color: 0x67e8f9, // Electric frost cyan frame
-  roughness: 0.25,
-  metalness: 0.7,
-});
+interface View {
+  camera: T.Vector3;
+  target: Coordinate;
+  bin?: Coordinate;
+}
 
-const blueBinMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3, metalness: 0.15 });
-const amberBinMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.3, metalness: 0.15 });
-const emeraldBinMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.3, metalness: 0.15 });
-const grayBinMat = new THREE.MeshStandardMaterial({ color: 0x8b5cf6, roughness: 0.3, metalness: 0.15 });
+// Project each cell onto the finite camera-to-carrier segment in the XZ plane.
+// Ignore cells behind the carrier and those the camera already sees over.
+function cutaway(
+  cell: Coordinate,
+  height: number,
+  { camera, target, bin }: View,
+) {
+  const x = cell.x - target.x,
+    z = cell.y - target.y;
+  const dx = camera.x - target.x,
+    dz = camera.z - target.y;
+  const lengthSq = dx * dx + dz * dz;
+  if (lengthSq < 0.001) return 1;
+  const t = (x * dx + z * dz) / lengthSq;
+  if (t <= 0) return 1;
+  const u = Math.min(t, 1);
+  const distance = Math.hypot(x - dx * u, z - dz * u);
+  if (distance >= 0.98) return 1;
+  const clearance = camera.y * Math.max(0, u - 0.74 / Math.sqrt(lengthSq));
+  if (clearance >= height) return 1;
+  const picking = cell.x === bin?.x && cell.y === bin.y;
+  const level = Math.max(picking ? 0.19 : 0.055, clearance / height);
+  return T.MathUtils.lerp(
+    level,
+    1,
+    T.MathUtils.smoothstep(distance, 0.78, 0.98),
+  );
+}
 
-const dummy = new THREE.Object3D();
+function Fixtures({ kind, cells }: { kind: Module; cells: Coordinate[] }) {
+  const mesh = useRef<T.InstancedMesh>(null);
+  const geometry = useMemo(() => fixture(kind), [kind]);
+  const { selectedRobotId, cameraMode, robots } = useStore();
+  const followed =
+    cameraMode === "follow" && selectedRobotId
+      ? robots[selectedRobotId]
+      : undefined;
+  const matrix = useMemo(() => new T.Matrix4(), []);
+  const scales = useMemo(() => new Float32Array(cells.length), [cells]);
+  const reduced = useMemo(
+    () => matchMedia("(prefers-reduced-motion: reduce)"),
+    [],
+  );
+  const restoring = useRef(false);
 
-export const Racks3D: React.FC = () => {
-  const { staticWorld } = useStore();
-  const layout = staticWorld?.layout;
+  useLayoutEffect(() => () => geometry.dispose(), [geometry]);
 
-  // Shelf coordinates grouped by zone
-  const { ambientRacks, chilledRacks, frozenRacks, allRacks } = useMemo(() => {
-    const ambient: { x: number; z: number }[] = [];
-    const chilled: { x: number; z: number }[] = [];
-    const frozen: { x: number; z: number }[] = [];
-    const all: { x: number; z: number }[] = [];
+  useLayoutEffect(() => {
+    const batch = mesh.current!;
+    scales.fill(1);
+    cells.forEach(({ x, y }, index) =>
+      batch.setMatrixAt(index, matrix.makeTranslation(x, 0, y)),
+    );
+    batch.instanceMatrix.needsUpdate = true;
+    batch.computeBoundingSphere();
+    restoring.current = false;
+  }, [cells, matrix, scales]);
 
-    const cells = Array.isArray((layout as any)?.cells) ? (layout as any).cells : [];
-    cells.forEach((cell: any) => {
-      if (cell.cell_type === "SHELF") {
-        const p = cell.pos || cell.coord || { x: 0, y: 0 };
-        const coord = { x: p.x, z: p.y };
-        all.push(coord);
-        if (cell.zone === "CHILLED") chilled.push(coord);
-        else if (cell.zone === "FROZEN") frozen.push(coord);
-        else ambient.push(coord);
+  useFrame(({ camera }, dt) => {
+    const batch = mesh.current;
+    if (!batch || (!followed && !restoring.current)) return;
+    const view = followed
+      ? {
+          camera: camera.position,
+          target: position(followed),
+          bin: followed.activity?.bin_cell,
+        }
+      : null;
+    const height = kind === "WALL" ? 1.365 : 2.2;
+    let changed = false;
+    restoring.current = false;
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i];
+      const desired = view ? cutaway(cell, height, view) : 1;
+      const previous = scales[i];
+      if (Math.fround(desired) === previous) {
+        if (previous !== 1) restoring.current = true;
+        continue;
       }
-    });
+      // Clear obstructions immediately, then ease fixtures back into place.
+      const next =
+        desired < previous ||
+        reduced.matches ||
+        Math.abs(desired - previous) < 0.002
+          ? desired
+          : T.MathUtils.damp(previous, desired, 17, dt);
+      if (next !== 1) restoring.current = true;
+      scales[i] = next;
+      matrix.makeScale(1, next, 1).setPosition(cell.x, 0, cell.y);
+      batch.setMatrixAt(i, matrix);
+      changed = true;
+    }
+    if (changed) batch.instanceMatrix.needsUpdate = true;
+  });
 
-    return { ambientRacks: ambient, chilledRacks: chilled, frozenRacks: frozen, allRacks: all };
+  return (
+    <instancedMesh
+      ref={mesh}
+      args={[geometry, undefined, cells.length]}
+      castShadow
+      receiveShadow
+    >
+      <meshStandardMaterial vertexColors roughness={0.62} metalness={0.08} />
+    </instancedMesh>
+  );
+}
+
+export function Racks3D() {
+  const layout = useStore().staticWorld?.layout;
+  const groups = useMemo(() => {
+    const result = new Map<Module, Coordinate[]>();
+    const cells = (layout as { cells?: LayoutCell[] } | undefined)?.cells;
+    if (!layout || !Array.isArray(cells)) return result;
+    for (const cell of cells) {
+      const coord = cell.pos ?? cell.coord;
+      if (!coord) continue;
+      let kind: Module;
+      if (cell.cell_type === "WALL") {
+        if (
+          coord.x <= 0 ||
+          coord.y <= 0 ||
+          coord.x >= layout.width - 1 ||
+          coord.y >= layout.height - 1
+        )
+          continue;
+        kind = "WALL";
+      } else if (cell.cell_type === "SHELF") {
+        kind =
+          cell.zone === "CHILLED" || cell.zone === "FROZEN"
+            ? cell.zone
+            : "AMBIENT";
+      } else continue;
+      const group = result.get(kind) ?? [];
+      group.push(coord);
+      result.set(kind, group);
+    }
+    return result;
   }, [layout]);
-
-  // Mesh refs
-  const ambientUprightsRef = useRef<THREE.InstancedMesh>(null);
-  const ambientDecksRef = useRef<THREE.InstancedMesh>(null);
-  const chilledUprightsRef = useRef<THREE.InstancedMesh>(null);
-  const chilledDecksRef = useRef<THREE.InstancedMesh>(null);
-  const frozenUprightsRef = useRef<THREE.InstancedMesh>(null);
-  const frozenDecksRef = useRef<THREE.InstancedMesh>(null);
-
-  const blueBinsRef = useRef<THREE.InstancedMesh>(null);
-  const amberBinsRef = useRef<THREE.InstancedMesh>(null);
-  const emeraldBinsRef = useRef<THREE.InstancedMesh>(null);
-  const grayBinsRef = useRef<THREE.InstancedMesh>(null);
-
-  // Helper to populate uprights & decks
-  const updateRackInstances = (
-    racks: { x: number; z: number }[],
-    uprightsMesh: THREE.InstancedMesh | null,
-    decksMesh: THREE.InstancedMesh | null
-  ) => {
-    if (!uprightsMesh || !decksMesh) return;
-    let upIdx = 0;
-    let deckIdx = 0;
-
-    const uprightOffsets = [
-      [-0.4, 1.1, -0.35],
-      [0.4, 1.1, -0.35],
-      [-0.4, 1.1, 0.35],
-      [0.4, 1.1, 0.35],
-    ];
-
-    const deckHeights = [0.2, 0.9, 1.6];
-
-    racks.forEach((r) => {
-      // 4 uprights
-      uprightOffsets.forEach(([ox, oy, oz]) => {
-        dummy.position.set(r.x + ox, oy, r.z + oz);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        uprightsMesh.setMatrixAt(upIdx++, dummy.matrix);
-      });
-
-      // 3 decks
-      deckHeights.forEach((dh) => {
-        dummy.position.set(r.x, dh, r.z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        decksMesh.setMatrixAt(deckIdx++, dummy.matrix);
-      });
-    });
-
-    uprightsMesh.instanceMatrix.needsUpdate = true;
-    decksMesh.instanceMatrix.needsUpdate = true;
-  };
-
-  useEffect(() => {
-    updateRackInstances(ambientRacks, ambientUprightsRef.current, ambientDecksRef.current);
-  }, [ambientRacks]);
-
-  useEffect(() => {
-    updateRackInstances(chilledRacks, chilledUprightsRef.current, chilledDecksRef.current);
-  }, [chilledRacks]);
-
-  useEffect(() => {
-    updateRackInstances(frozenRacks, frozenUprightsRef.current, frozenDecksRef.current);
-  }, [frozenRacks]);
-
-  // Populate Bins across all racks
-  useEffect(() => {
-    const blue = blueBinsRef.current;
-    const amber = amberBinsRef.current;
-    const emerald = emeraldBinsRef.current;
-    const gray = grayBinsRef.current;
-
-    if (!blue || !amber || !emerald || !gray) return;
-
-    let blueIdx = 0;
-    let amberIdx = 0;
-    let emeraldIdx = 0;
-    let grayIdx = 0;
-
-    allRacks.forEach((r) => {
-      // Level 1: Blue (-0.2) + Amber (+0.2)
-      dummy.position.set(r.x - 0.2, 0.34, r.z);
-      dummy.updateMatrix();
-      blue.setMatrixAt(blueIdx++, dummy.matrix);
-
-      dummy.position.set(r.x + 0.2, 0.34, r.z);
-      dummy.updateMatrix();
-      amber.setMatrixAt(amberIdx++, dummy.matrix);
-
-      // Level 2: Emerald (-0.2) + Gray (+0.2)
-      dummy.position.set(r.x - 0.2, 1.04, r.z);
-      dummy.updateMatrix();
-      emerald.setMatrixAt(emeraldIdx++, dummy.matrix);
-
-      dummy.position.set(r.x + 0.2, 1.04, r.z);
-      dummy.updateMatrix();
-      gray.setMatrixAt(grayIdx++, dummy.matrix);
-
-      // Level 3: Blue (0)
-      dummy.position.set(r.x, 1.74, r.z);
-      dummy.updateMatrix();
-      blue.setMatrixAt(blueIdx++, dummy.matrix);
-    });
-
-    blue.instanceMatrix.needsUpdate = true;
-    amber.instanceMatrix.needsUpdate = true;
-    emerald.instanceMatrix.needsUpdate = true;
-    gray.instanceMatrix.needsUpdate = true;
-  }, [allRacks]);
 
   return (
     <group>
-      {/* Ambient Zone Instanced Meshes */}
-      {ambientRacks.length > 0 && (
-        <>
-          <instancedMesh
-            ref={ambientUprightsRef}
-            args={[uprightGeometry, ambientRackMat, ambientRacks.length * 4]}
-            castShadow
-            frustumCulled={false}
-          />
-          <instancedMesh
-            ref={ambientDecksRef}
-            args={[shelfBeamGeometry, ambientRackMat, ambientRacks.length * 3]}
-            receiveShadow
-            frustumCulled={false}
-          />
-        </>
-      )}
-
-      {/* Chilled Zone Instanced Meshes */}
-      {chilledRacks.length > 0 && (
-        <>
-          <instancedMesh
-            ref={chilledUprightsRef}
-            args={[uprightGeometry, chilledRackMat, chilledRacks.length * 4]}
-            castShadow
-            frustumCulled={false}
-          />
-          <instancedMesh
-            ref={chilledDecksRef}
-            args={[shelfBeamGeometry, chilledRackMat, chilledRacks.length * 3]}
-            receiveShadow
-            frustumCulled={false}
-          />
-        </>
-      )}
-
-      {/* Frozen Zone Instanced Meshes */}
-      {frozenRacks.length > 0 && (
-        <>
-          <instancedMesh
-            ref={frozenUprightsRef}
-            args={[uprightGeometry, frozenRackMat, frozenRacks.length * 4]}
-            castShadow
-            frustumCulled={false}
-          />
-          <instancedMesh
-            ref={frozenDecksRef}
-            args={[shelfBeamGeometry, frozenRackMat, frozenRacks.length * 3]}
-            receiveShadow
-            frustumCulled={false}
-          />
-        </>
-      )}
-
-      {/* Inventory Bins (Shared across all zones) */}
-      {allRacks.length > 0 && (
-        <>
-          <instancedMesh
-            ref={blueBinsRef}
-            args={[binGeometry, blueBinMat, allRacks.length * 2]}
-            castShadow
-            frustumCulled={false}
-          />
-          <instancedMesh
-            ref={amberBinsRef}
-            args={[binGeometry, amberBinMat, allRacks.length]}
-            castShadow
-            frustumCulled={false}
-          />
-          <instancedMesh
-            ref={emeraldBinsRef}
-            args={[binGeometry, emeraldBinMat, allRacks.length]}
-            castShadow
-            frustumCulled={false}
-          />
-          <instancedMesh
-            ref={grayBinsRef}
-            args={[binGeometry, grayBinMat, allRacks.length]}
-            castShadow
-            frustumCulled={false}
-          />
-        </>
-      )}
+      {Array.from(groups, ([kind, cells]) => (
+        <Fixtures key={kind} kind={kind} cells={cells} />
+      ))}
     </group>
   );
-};
+}

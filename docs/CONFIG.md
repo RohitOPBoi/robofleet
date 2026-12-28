@@ -59,7 +59,7 @@ server:
   host: 127.0.0.1                      # Bind host
   port: 8000                           # Bind port
   delta_hz: 10.0                       # WebSocket delta frequency in Hz
-  auth_token: secret-robofleet-token   # Bearer token for control channel
+  # Control access requires ROBOFLEET_TOKEN in the process environment.
   cors_origins:                        # Permitted CORS origins
     - "http://localhost:5173"
     - "http://localhost:8000"

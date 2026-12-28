@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from typing import Any
 
 from robofleet.config.loader import explain_config, load_config
 from robofleet.contracts.exporter import export_all_schemas, export_sample_payloads
@@ -31,6 +32,8 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
+    import secrets
+
     import uvicorn
 
     from robofleet.api.app import create_app
@@ -39,7 +42,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
     from robofleet.sim.engine import SimEngine
     from robofleet.sim.pacer import SimulationPacer
 
-    config, _ = load_config(scenario_name=args.scenario, cli_overrides=args.set)
+    config, origins = load_config(scenario_name=args.scenario, cli_overrides=args.set)
+    if config.scenario_name == "live" and origins.get_origin("seed").startswith("defaults"):
+        config.seed = secrets.randbelow(2**31)
     if config.layout.preset == "custom" and config.layout.ascii_file:
         layout = load_ascii_layout(config.layout.ascii_file, cell_size_m=config.physics.cell_size_m)
     else:
@@ -55,14 +60,14 @@ def cmd_serve(args: argparse.Namespace) -> int:
     )
     engine = SimEngine(config=config, layout=layout, skus=skus, bins=bins)
     pacer = SimulationPacer(engine=engine, speed_multiplier=args.speed, start_paused=args.paused)
-    app = create_app(engine=engine, pacer=pacer)
-
     host = args.host or config.server.host
     port = args.port or config.server.port
+    local_port = port if host in {"127.0.0.1", "::1"} else None
+    app = create_app(engine=engine, pacer=pacer, local_port=local_port)
     print(
         f"Starting RoboFleet API & Streaming Server on http://{host}:{port} (Scenario: {config.scenario_name})..."
     )
-    uvicorn.run(app, host=host, port=port, log_level="info")
+    uvicorn.run(app, host=host, port=port, log_level="info", proxy_headers=False)
     return 0
 
 
@@ -353,7 +358,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # serve (Phase 2 API & streaming server)
     p_serve = subparsers.add_parser("serve", help="Start the live FastAPI and WebSocket server")
-    p_serve.add_argument("--scenario", default="standard", help="Scenario preset name")
+    p_serve.add_argument("--scenario", default="live", help="Scenario preset name")
     p_serve.add_argument("--host", default=None, help="Host address")
     p_serve.add_argument("--port", type=int, default=None, help="Port number")
     p_serve.add_argument("--speed", type=float, default=1.0, help="Initial speed multiplier")

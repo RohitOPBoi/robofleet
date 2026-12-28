@@ -8,10 +8,24 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from dataclasses import dataclass
 
+from robofleet.config.models import LayoutPresetConfig
+from robofleet.contracts.catalogue import Bin
 from robofleet.contracts.events import Event
+from robofleet.contracts.layout import Layout
 from robofleet.contracts.state import DynamicState
 from robofleet.sim.engine import SimEngine
+
+
+@dataclass(frozen=True)
+class WarehouseUpdate:
+    """A prevalidated layout and its freshly slotted catalogue."""
+
+    preset: LayoutPresetConfig
+    layout: Layout
+    bins: list[Bin]
+    robot_count: int
 
 
 class SimulationPacer:
@@ -62,9 +76,19 @@ class SimulationPacer:
         if self._is_paused:
             self._step_event.set()
 
-    async def restart(self) -> None:
-        """Atomically resets the engine and broadcasts fresh snapshot."""
+    async def restart(
+        self, *, seed: int | None = None, warehouse: WarehouseUpdate | None = None
+    ) -> None:
+        """Commit a validated warehouse at a tick boundary and rebuild all managers."""
         async with self._lock:
+            config = self.engine.config
+            if seed is not None:
+                config.seed = seed
+            if warehouse is not None:
+                config.layout = warehouse.preset
+                config.robot_count = warehouse.robot_count
+                self.engine.layout = warehouse.layout
+                self.engine.bins = warehouse.bins
             self.engine.reset()
             self._step_event.clear()
             recent_events = list(self.engine.events)

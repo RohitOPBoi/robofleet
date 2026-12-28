@@ -78,21 +78,21 @@ class UnifiedAIProvider:
         preset = resolve_preset(self.config.provider_label)
         return self.credential_store.has_key(
             self.current_profile_key,
-            env_vars=preset.env_var_names,
+            env_vars=preset.env_var_names if self.config.base_url.rstrip("/") == preset.default_base_url.rstrip("/") else (),
         )
 
     def get_masked_key(self) -> str:
         preset = resolve_preset(self.config.provider_label)
         return self.credential_store.get_masked_key(
             self.current_profile_key,
-            env_vars=preset.env_var_names,
+            env_vars=preset.env_var_names if self.config.base_url.rstrip("/") == preset.default_base_url.rstrip("/") else (),
         )
 
     def key_source(self) -> str:
         preset = resolve_preset(self.config.provider_label)
         return self.credential_store.key_source(
             self.current_profile_key,
-            env_vars=preset.env_var_names,
+            env_vars=preset.env_var_names if self.config.base_url.rstrip("/") == preset.default_base_url.rstrip("/") else (),
         )
 
     @property

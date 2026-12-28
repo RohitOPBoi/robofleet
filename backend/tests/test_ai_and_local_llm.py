@@ -381,7 +381,6 @@ async def test_anthropic_adapter_custom_endpoint_and_unified_ai_routing(
 
     _patch_httpx_mock(monkeypatch, handler)
     store = SecretCredentialStore()
-    store.set_key("anthropic", "sk-ant-secret-555")
     ai_provider = UnifiedAIProvider(
         cloud_config=AICloudConfig(
             provider_type="anthropic",
@@ -392,6 +391,7 @@ async def test_anthropic_adapter_custom_endpoint_and_unified_ai_routing(
         ),
         credential_store=store,
     )
+    store.set_key(ai_provider.current_profile_key, "sk-ant-secret-555")
     res = await ai_provider.decide(_sample_brief(), _specialists())
     assert res.operating_mode == "ai"
     assert res.fallback_used is False

@@ -15,9 +15,9 @@ from starlette.websockets import WebSocketDisconnect
 
 
 @pytest.fixture
-def sec_client():
+def sec_client(monkeypatch):
     cfg, _ = load_config("standard")
-    cfg.server.auth_token = "secure-test-token-xyz"
+    monkeypatch.setenv("ROBOFLEET_TOKEN", "secure-test-token-xyz")
     layout = generate_parametric_layout(cfg.layout)
     skus = generate_catalogue(sku_count=20, seed=42)
     bins, _ = slot_inventory(layout=layout, skus=skus, seed=42)
@@ -69,3 +69,25 @@ def test_websocket_rejects_invalid_token(sec_client):
     client, _ = sec_client
     with pytest.raises(WebSocketDisconnect), client.websocket_connect("/ws?token=bad-token"):
         pass
+
+
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_no_control_fallback(sec_client, monkeypatch, value):
+    client, token = sec_client
+    if value is None:
+        monkeypatch.delenv("ROBOFLEET_TOKEN")
+    else:
+        monkeypatch.setenv("ROBOFLEET_TOKEN", value)
+    assert client.post("/api/control/pause", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+    assert client.post("/api/control/pause?token=").status_code == 401
+
+
+def test_destination_change_does_not_reuse_credentials(monkeypatch):
+    from robofleet.brain.providers.openai_compatible import OpenAICompatibleProvider
+    from robofleet.config.models import AICloudConfig
+
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture")
+    provider = OpenAICompatibleProvider(api_key="fixture")
+    assert provider._resolve_api_key()
+    provider.apply_config(AICloudConfig(base_url="https://example.invalid"))
+    assert not provider._resolve_api_key()
