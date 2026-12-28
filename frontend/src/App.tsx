@@ -1,3 +1,4 @@
+import { WarehouseEditor } from "./components/WarehouseEditor";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { TopBar } from "./components/TopBar";
 import { SidebarNav } from "./components/SidebarNav";
@@ -5,12 +6,23 @@ import { OverviewDashboard } from "./components/OverviewDashboard";
 import { CanvasMap } from "./components/CanvasMap";
 const LazyScene = React.lazy(() => import("./components/Scene3D/Scene3D"));
 function Scene3D() {
-  return <React.Suspense fallback={<p role="status">Loading the store floor...</p>}><LazyScene/></React.Suspense>;
+  return (
+    <React.Suspense
+      fallback={
+        <p role="status" className="cc-loading">
+          Loading warehouse...
+        </p>
+      }
+    >
+      <LazyScene />
+    </React.Suspense>
+  );
 }
 import { OrderBoard } from "./components/OrderBoard";
-import { AlertDrawer } from "./components/AlertDrawer";
+import { FleetDock } from "./components/FleetDock";
+import "./command.css";
 import { AlertBanner } from "./components/AlertBanner";
-import { EventFeed } from "./components/EventFeed";
+
 import { SelectedRobotPanel } from "./components/SelectedRobotPanel";
 import { EnvironmentModal } from "./components/EnvironmentModal";
 import { ControlModals } from "./components/ControlModals";
@@ -22,9 +34,20 @@ import { ChaosControlModal } from "./components/Chaos/ChaosControlModal";
 import { ExceptionsQueueDrawer } from "./components/Chaos/ExceptionsQueueDrawer";
 import { AuditLogViewerModal } from "./components/Chaos/AuditLogViewerModal";
 import { ReplayTimeline } from "./components/ReplayTimeline";
-import { pauseSimulation, resumeSimulation, setSimulationSpeed } from "./services/api";
+import {
+  pauseSimulation,
+  resumeSimulation,
+  setSimulationSpeed,
+} from "./services/api";
 import { setStore, useStore, useWebSocketConnection } from "./store/useStore";
-import { BarChart3, BatteryCharging, Brain, Gauge, Package, Terminal, Truck } from "lucide-react";
+import {
+  BatteryCharging,
+  Gauge,
+  Package,
+  Truck,
+  Box,
+  TriangleAlert,
+} from "lucide-react";
 
 const VIEW_MODES: Array<"2d" | "3d" | "split"> = ["2d", "3d", "split"];
 
@@ -37,35 +60,39 @@ export const App: React.FC = () => {
     isPaused,
     leftPanelOpen,
     rightPanelOpen,
-    activeRightTab,
-    alerts,
     kpis,
     robots,
     orders,
-    aiMode,
-    brainModelName,
-    brainInferenceInFlight,
     viewMode,
     isSupervisorBarOpen,
     theme,
   } = store;
 
-  const activeAlertCount = alerts.filter((a) => !a.cleared).length;
-
   const liveMetrics = useMemo(() => {
     const robotList = Object.values(robots);
     const orderList = Object.values(orders);
     const totalRobots = robotList.length;
-    const moving = robotList.filter((r) => String(r.state).startsWith("MOVING") || r.state === "PICKING").length;
+    const moving = robotList.filter(
+      (r) => String(r.state).startsWith("MOVING") || r.state === "PICKING",
+    ).length;
     const charging = robotList.filter((r) => r.state === "CHARGING").length;
     const avgBattery =
       totalRobots > 0
-        ? Math.round(robotList.reduce((acc, r) => acc + Number(r.battery_percent ?? 100), 0) / totalRobots)
+        ? Math.round(
+            robotList.reduce(
+              (acc, r) => acc + Number(r.battery_percent ?? 100),
+              0,
+            ) / totalRobots,
+          )
         : 100;
-    const delivered = orderList.filter((o) => o.status === "HANDED_OVER").length;
+    const delivered = orderList.filter(
+      (o) => o.status === "HANDED_OVER",
+    ).length;
     const atRisk = orderList.filter((o) => o.at_risk).length;
     const utilPct =
-      totalRobots > 0 ? Math.round((moving / totalRobots) * 100) : Math.round((kpis.fleet_utilization ?? 0) * 100);
+      totalRobots > 0
+        ? Math.round((moving / totalRobots) * 100)
+        : Math.round((kpis.fleet_utilization ?? 0) * 100);
     return {
       totalRobots,
       moving,
@@ -118,6 +145,18 @@ export const App: React.FC = () => {
     };
   }, [isDraggingSplit]);
 
+  useEffect(() => {
+    const mobile = window.matchMedia("(max-width: 1249px)");
+    const avoidOverlap = () => {
+      if (mobile.matches && leftPanelOpen && rightPanelOpen) {
+        setStore({ rightPanelOpen: false });
+      }
+    };
+    avoidOverlap();
+    mobile.addEventListener("change", avoidOverlap);
+    return () => mobile.removeEventListener("change", avoidOverlap);
+  }, [leftPanelOpen, rightPanelOpen]);
+
   // Global Keyboard shortcuts
   useEffect(() => {
     const applySpeed = async (multiplier: number) => {
@@ -132,6 +171,7 @@ export const App: React.FC = () => {
     const handleKeyDown = async (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
+        (activeWorkspaceView === "layout" && e.key !== "Escape") ||
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
         target instanceof HTMLSelectElement ||
@@ -148,6 +188,11 @@ export const App: React.FC = () => {
       }
 
       if (e.key === "Escape") {
+        if (
+          activeWorkspaceView === "layout" &&
+          !document.querySelector("dialog[open]")
+        )
+          setStore({ activeWorkspaceView: viewMode });
         setStore({
           isEnvironmentModalOpen: false,
           isEStopModalOpen: false,
@@ -159,6 +204,8 @@ export const App: React.FC = () => {
           isExceptionsQueueOpen: false,
           isAuditLogOpen: false,
           selectedRobotId: null,
+          cameraMode:
+            store.cameraMode === "follow" ? "orbit" : store.cameraMode,
           selectedOrderId: null,
           blockModeActive: false,
         });
@@ -190,7 +237,8 @@ export const App: React.FC = () => {
         await applySpeed(5.0);
       } else if (e.code === "KeyV") {
         e.preventDefault();
-        const nextMode = VIEW_MODES[(VIEW_MODES.indexOf(viewMode) + 1) % VIEW_MODES.length];
+        const nextMode =
+          VIEW_MODES[(VIEW_MODES.indexOf(viewMode) + 1) % VIEW_MODES.length];
         setStore({ viewMode: nextMode, activeWorkspaceView: nextMode });
       } else if (e.code === "BracketLeft") {
         setStore({ leftPanelOpen: !leftPanelOpen });
@@ -201,130 +249,33 @@ export const App: React.FC = () => {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isPaused, leftPanelOpen, rightPanelOpen, viewMode, isSupervisorBarOpen]);
+  }, [
+    activeWorkspaceView,
+    store.cameraMode,
+    isPaused,
+    leftPanelOpen,
+    rightPanelOpen,
+    viewMode,
+    isSupervisorBarOpen,
+  ]);
 
   const isTwinView =
     activeWorkspaceView === "2d" ||
     activeWorkspaceView === "3d" ||
     activeWorkspaceView === "split";
 
-  const aiLabel =
-    aiMode === "baseline"
-      ? "Baseline"
-      : aiMode === "local_llm"
-        ? `Ollama · ${brainModelName || "qwen3.5:4b"}`
-        : aiMode === "ai"
-          ? `Cloud AI · ${brainModelName || "ready"}`
-          : "Heuristic";
-
   return (
     <div className="flex h-screen w-screen overflow-hidden studio-backdrop text-[var(--studio-text-primary)] font-sans">
-      {/* Compact Frosted Bronze Quick-Dock Rail */}
+      {/* Workspace tools */}
       <SidebarNav />
 
       {/* Main Studio Column */}
       <div className="flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
-        {/* Top Frosted Control Bar */}
+        {/* Simulation controls */}
         <TopBar />
 
         {/* Floating High-Priority Alert Banner */}
         <AlertBanner />
-
-        {/* Compact Single-Window Live Telemetry & Quick Command Strip */}
-        {isTwinView && (
-          <div className="px-3 pt-2 pb-0 shrink-0 z-10 studio-enter stagger-1">
-            <div className="studio-glass-bar rounded-2xl border px-3 py-1.5 flex items-center justify-between gap-3 text-[11.5px] overflow-x-auto">
-              <div className="flex items-center gap-3 xl:gap-5 tabular-nums shrink-0">
-                <div className="flex items-center gap-1.5" title="Fulfilment throughput per hour">
-                  <Gauge className="w-3.5 h-3.5 text-studio-terracotta" strokeWidth={1.5} />
-                  <span className="text-[var(--studio-text-muted)]">Throughput</span>
-                  <span className="font-mono font-semibold text-[var(--studio-text-primary)]">
-                    {liveMetrics.throughput} ord/hr
-                  </span>
-                </div>
-
-                <span className="w-px h-3.5 bg-[var(--studio-border)]" />
-
-                <div className="flex items-center gap-1.5" title="Queued vs delivered orders">
-                  <Package className="w-3.5 h-3.5 text-[var(--studio-text-secondary)]" strokeWidth={1.5} />
-                  <span className="text-[var(--studio-text-muted)]">Queue</span>
-                  <span className="font-mono font-semibold text-[var(--studio-text-primary)]">
-                    {liveMetrics.queueDepth}
-                  </span>
-                  <span className="text-[var(--studio-text-muted)]">/ {liveMetrics.delivered} done</span>
-                  {liveMetrics.atRisk > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-amber-600/15 text-[#8F4F0D] dark:text-amber-300 font-mono text-[10px] font-semibold">
-                      {liveMetrics.atRisk} at risk
-                    </span>
-                  )}
-                </div>
-
-                <span className="w-px h-3.5 bg-[var(--studio-border)]" />
-
-                <div className="flex items-center gap-1.5" title="Active moving & picking AMRs">
-                  <Truck className="w-3.5 h-3.5 text-[#1D6144] dark:text-emerald-400" strokeWidth={1.5} />
-                  <span className="text-[var(--studio-text-muted)]">Fleet</span>
-                  <span className="font-mono font-semibold text-[var(--studio-text-primary)]">
-                    {liveMetrics.moving}/{liveMetrics.totalRobots}
-                  </span>
-                  <span className="text-[var(--studio-text-muted)]">({liveMetrics.utilPct}% util)</span>
-                </div>
-
-                <span className="hidden md:block w-px h-3.5 bg-[var(--studio-border)]" />
-
-                <div className="hidden md:flex items-center gap-1.5" title="Fleet mean battery state of charge">
-                  <BatteryCharging className="w-3.5 h-3.5 text-[#1D6144] dark:text-emerald-400" strokeWidth={1.5} />
-                  <span className="text-[var(--studio-text-muted)]">Battery</span>
-                  <span className="font-mono font-semibold text-[var(--studio-text-primary)]">
-                    {liveMetrics.avgBattery}%
-                  </span>
-                  {liveMetrics.charging > 0 && (
-                    <span className="text-[10.5px] font-mono text-[var(--studio-text-muted)]">
-                      ({liveMetrics.charging} chg)
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Right Side Quick Studio Actions inside Main Window */}
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setStore({ isAISettingsOpen: true })}
-                  className="studio-btn flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[var(--studio-surface-subtle)] hover:bg-[var(--studio-surface-elevated)] border border-[var(--studio-border)] text-[11px] font-medium cursor-pointer"
-                  title="Configure AI Operating Mode, Keys & Local Ollama"
-                >
-                  <Brain className="w-3 h-3 text-studio-terracotta" strokeWidth={1.5} />
-                  <span className="font-mono">{aiLabel}</span>
-                  {brainInferenceInFlight && (
-                    <span className="text-[10px] text-[#B4691E] dark:text-amber-300">thinking</span>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setStore({ isSupervisorBarOpen: true })}
-                  className="studio-btn hidden xl:flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[var(--studio-surface-subtle)] hover:bg-[var(--studio-surface-elevated)] border border-[var(--studio-border)] text-[11px] font-medium cursor-pointer"
-                  title="Open Natural-Language Supervisor Console (Ctrl+K)"
-                >
-                  <Terminal className="w-3 h-3 text-[var(--studio-text-secondary)]" strokeWidth={1.5} />
-                  <span>Command</span>
-                  <kbd className="text-[9.5px] font-mono text-[var(--studio-text-muted)]">⌘K</kbd>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setStore({ activeWorkspaceView: "overview" })}
-                  className="studio-btn hidden lg:flex items-center gap-1 px-2.5 py-1 rounded-xl bg-studio-terracotta/12 hover:bg-studio-terracotta hover:text-white border border-studio-terracotta/25 text-[#A53420] dark:text-[#FFA991] text-[11px] font-medium cursor-pointer"
-                  title="Expand throughput charts and fleet breakdown view"
-                >
-                  <BarChart3 className="w-3 h-3" strokeWidth={1.5} />
-                  <span>Charts</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Main Operations Workspace */}
         <div className="flex flex-1 overflow-hidden relative min-h-0">
@@ -338,7 +289,11 @@ export const App: React.FC = () => {
           )}
 
           {/* Center Canvas Area */}
-          <main ref={mainRef} className="flex-1 min-w-0 h-full relative overflow-hidden flex">
+          <main
+            ref={mainRef}
+            className="flex-1 min-w-0 h-full relative overflow-hidden flex"
+          >
+            {activeWorkspaceView === "layout" && <WarehouseEditor />}
             {activeWorkspaceView === "overview" && (
               <div className="w-full h-full overflow-y-auto relative studio-enter">
                 <OverviewDashboard />
@@ -347,7 +302,10 @@ export const App: React.FC = () => {
             )}
 
             {isTwinView && (
-              <div className="flex-1 min-w-0 h-full p-2.5 relative overflow-hidden flex">
+              <div
+                key={activeWorkspaceView}
+                className="cc-viewport flex-1 min-w-0 h-full p-2.5 relative overflow-hidden flex"
+              >
                 <div
                   className="w-full h-full rounded-2xl overflow-hidden border border-[var(--studio-border-strong)] bg-[var(--studio-canvas)] relative"
                   style={{ boxShadow: "var(--studio-shadow)" }}
@@ -386,16 +344,21 @@ export const App: React.FC = () => {
                         onKeyDown={(e) => {
                           if (e.key === "ArrowLeft") {
                             e.preventDefault();
-                            setSplitRatio((prev) => Math.max(0.2, +(prev - 0.05).toFixed(2)));
+                            setSplitRatio((prev) =>
+                              Math.max(0.2, +(prev - 0.05).toFixed(2)),
+                            );
                           } else if (e.key === "ArrowRight") {
                             e.preventDefault();
-                            setSplitRatio((prev) => Math.min(0.8, +(prev + 0.05).toFixed(2)));
+                            setSplitRatio((prev) =>
+                              Math.min(0.8, +(prev + 0.05).toFixed(2)),
+                            );
                           }
                         }}
-                        className={`w-1.5 h-full cursor-col-resize z-20 flex items-center justify-center transition-colors duration-150 select-none ${isDraggingSplit
+                        className={`w-1.5 h-full cursor-col-resize z-20 flex items-center justify-center transition-colors duration-150 select-none ${
+                          isDraggingSplit
                             ? "bg-[var(--studio-accent-solid)] shadow-md"
                             : "bg-[var(--studio-border-strong)] hover:bg-[var(--studio-accent)]"
-                          }`}
+                        }`}
                         title="Drag or use Left/Right arrows to resize 2D/3D split view"
                       >
                         <div className="w-0.5 h-8 bg-[var(--studio-text-muted)]/60 rounded-full" />
@@ -411,7 +374,7 @@ export const App: React.FC = () => {
                   )}
 
                   <SelectedRobotPanel />
-                  <ReplayTimeline />
+                  {store.isReplayMode && <ReplayTimeline />}
                 </div>
               </div>
             )}
@@ -441,57 +404,51 @@ export const App: React.FC = () => {
             )}
           </main>
 
-          {/* Right Docked Alerts & Event Feed Drawer (Visible in Main Window) */}
-          {rightPanelOpen && (
-            <aside className="studio-drawer-right w-64 xl:w-72 flex-shrink-0 h-full pt-2.5 pr-3 pb-2.5 flex flex-col z-20 overflow-hidden">
-              <div className="w-full h-full rounded-2xl overflow-hidden border border-[var(--studio-border-strong)] studio-card flex flex-col">
-                <div
-                  role="tablist"
-                  aria-label="Activity panels"
-                  className="px-2.5 pt-2.5 pb-2 border-b border-[var(--studio-border)] bg-[var(--studio-surface-subtle)] flex items-center gap-1.5 shrink-0"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeRightTab === "alerts"}
-                    onClick={() => setStore({ activeRightTab: "alerts" })}
-                    className={`studio-btn flex-1 py-1.5 px-2 rounded-xl font-medium text-xs flex items-center justify-center gap-1.5 cursor-pointer ${activeRightTab === "alerts"
-                        ? "bg-[var(--studio-surface-elevated)] text-[var(--studio-text-primary)] shadow-sm border border-[var(--studio-border)]"
-                        : "text-[var(--studio-text-muted)] hover:text-[var(--studio-text-primary)]"
-                      }`}
-                  >
-                    <span>Alerts</span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums ${activeAlertCount > 0
-                          ? "bg-[var(--studio-accent-solid)] text-[var(--studio-terracotta-text)] font-semibold"
-                          : "bg-[var(--studio-surface)] text-[var(--studio-text-muted)] border border-[var(--studio-border)]"
-                        }`}
-                    >
-                      {activeAlertCount}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeRightTab === "events"}
-                    onClick={() => setStore({ activeRightTab: "events" })}
-                    className={`studio-btn flex-1 py-1.5 px-2 rounded-xl font-medium text-xs flex items-center justify-center gap-1.5 cursor-pointer ${activeRightTab === "events"
-                        ? "bg-[var(--studio-surface-elevated)] text-[var(--studio-text-primary)] shadow-sm border border-[var(--studio-border)]"
-                        : "text-[var(--studio-text-muted)] hover:text-[var(--studio-text-primary)]"
-                      }`}
-                  >
-                    <span>Events</span>
-                  </button>
-                </div>
-
-                <div role="tabpanel" className="flex-1 min-h-0 overflow-hidden flex flex-col">
-                  {activeRightTab === "alerts" ? <AlertDrawer /> : <EventFeed />}
-                </div>
-              </div>
-            </aside>
-          )}
+          {rightPanelOpen && isTwinView && <FleetDock />}
         </div>
+        {isTwinView && (
+          <footer className="cc-metrics">
+            <div>
+              <Box />
+              <span>Active robots</span>
+              <strong>
+                {liveMetrics.moving}
+                <small> / {liveMetrics.totalRobots}</small>
+              </strong>
+            </div>
+            <div>
+              <Gauge />
+              <span>Throughput</span>
+              <strong>
+                {liveMetrics.throughput}
+                <small> / hr</small>
+              </strong>
+            </div>
+            <div>
+              <Package />
+              <span>In queue</span>
+              <strong>{liveMetrics.queueDepth}</strong>
+            </div>
+            <div>
+              <Truck />
+              <span>Delivered</span>
+              <strong>{liveMetrics.delivered}</strong>
+            </div>
+            <div>
+              <TriangleAlert />
+              <span>At risk</span>
+              <strong>{liveMetrics.atRisk}</strong>
+            </div>
+            <div>
+              <BatteryCharging />
+              <span>Avg battery</span>
+              <strong>
+                {liveMetrics.avgBattery}
+                <small>%</small>
+              </strong>
+            </div>
+          </footer>
+        )}
       </div>
 
       {/* Modals & Dialogs */}

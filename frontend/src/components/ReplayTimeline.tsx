@@ -21,7 +21,7 @@ export const ReplayTimeline: React.FC = () => {
   } = useStore();
 
   const [availableRecordings, setAvailableRecordings] = useState<any[]>([]);
-  const [isRecordingsMenuOpen, setIsRecordingsMenuOpen] = useState(false);
+  const [isRecordingsMenuOpen, setIsRecordingsMenuOpen] = useState(!isReplayMode);
   const [tooltipBookmark, setTooltipBookmark] = useState<{
     title: string;
     description: string;

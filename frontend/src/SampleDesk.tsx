@@ -17,8 +17,8 @@ export default function SampleDesk() {
   return (
     <main className="rf-replay">
       <header>
-        <a href="#story">
-          <ArrowLeft /> Back to story
+        <a href="#hangar">
+          <ArrowLeft /> Back to hangar
         </a>
         <strong>Recorded sample · Standard scenario</strong>
       </header>
