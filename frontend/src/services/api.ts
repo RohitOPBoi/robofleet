@@ -8,11 +8,13 @@ import type {
 
 const API_BASE = "/api";
 let controlToken = "";
+let localControls = false;
 export function setControlToken(value: string) {
   controlToken = value.trim();
 }
 
 function getAuthHeader(): Record<string, string> {
+  if(localControls) return {"X-RoboFleet-Console":"1","Content-Type":"application/json"};
   const token = controlToken;
   if (!token) {
     window.dispatchEvent(new Event("control-access"));
@@ -24,10 +26,12 @@ function getAuthHeader(): Record<string, string> {
   };
 }
 
-export async function fetchEnvironment(): Promise<EnvironmentDisclosure> {
+export async function fetchEnvironment(): Promise<EnvironmentDisclosure & {local_controls?:boolean}> {
   const res = await fetch(`${API_BASE}/environment`);
   if (!res.ok) throw new Error(`Failed to fetch environment disclosure: ${res.statusText}`);
-  return res.json();
+  const environment=await res.json();
+  localControls=environment.local_controls===true;
+  return environment;
 }
 
 export async function pauseSimulation(): Promise<void> {
@@ -128,6 +132,8 @@ export async function scaleFleet(targetCount: number): Promise<void> {
     headers: getAuthHeader(),
     body: JSON.stringify({ target_count: targetCount }),
   });
+  if(res.status===409) throw new Error((await res.json()).detail);
+  if(res.status===401 || res.status===403) window.dispatchEvent(new Event("control-access"));
   if (!res.ok) throw new Error("Failed to scale fleet");
 }
 
@@ -444,4 +450,27 @@ export async function fetchReplayState(): Promise<any> {
   const res = await fetch(`${API_BASE}/replay/state`);
   if (!res.ok) throw new Error("Failed to fetch replay state");
   return res.json();
+}
+
+export interface FloorSpec {
+ width:number; height:number; rack_rows:number; rack_length:number; aisle_width:number;
+}
+export type Paint="WALL"|"SHELF"|"FLOOR";
+export interface TileEdit {x:number;y:number;cell_type:Paint}
+export interface FloorDraft extends FloorSpec {edits:TileEdit[]}
+export interface FloorView extends FloorDraft {
+ layout:{cells:{pos:{x:number;y:number};cell_type:string}[]};
+ protected_cells:{x:number;y:number}[];
+ errors?:string[];
+}
+export async function warehouseLayout(draft?:FloorDraft, preview=true, signal?:AbortSignal):Promise<FloorView>{
+ const response=await fetch(API_BASE+(draft?"/control/layout":"/layout"),draft?{
+   method:"POST",headers:getAuthHeader(),body:JSON.stringify({...draft,preview}),signal
+ }:{signal});
+ if(!response.ok){
+   const reason=await response.json().catch(()=>({}));
+   if(response.status===401||response.status===403)window.dispatchEvent(new Event("control-access"));
+   throw new Error(typeof reason.detail==="string"?reason.detail:"Check the layout dimensions and try again.");
+ }
+ return response.json();
 }
