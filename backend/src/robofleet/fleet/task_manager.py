@@ -5,14 +5,18 @@ enforces stock decrements and stock-out handling, and maintains unit conservatio
 
 from __future__ import annotations
 
-import uuid
-from typing import Any
-
 from robofleet.contracts.catalogue import Bin, Sku
 from robofleet.contracts.common import Coordinate
 from robofleet.contracts.layout import Layout
-from robofleet.contracts.order import DelayAttribution, Order, OrderLine, OrderStatus, Task, TaskState, TaskType
-from robofleet.contracts.robot import Robot, RobotState
+from robofleet.contracts.order import (
+    DelayAttribution,
+    Order,
+    OrderLine,
+    Task,
+    TaskState,
+    TaskType,
+)
+from robofleet.contracts.robot import Robot
 from robofleet.fleet.dispatch_bay import DispatchBayManager
 from robofleet.fleet.station import PickingStationManager
 
@@ -44,6 +48,7 @@ class TaskManager:
 
         # Inventory conservation ledger
         self.initial_total_units: int = sum(b.quantity for b in bins)
+        self.units_received: int = 0
         self.units_in_flight: int = 0
         self.units_completed: int = 0
 
@@ -55,19 +60,23 @@ class TaskManager:
         # Order time-in-state tracking for delay attribution
         self.order_timestamps: dict[str, dict[str, int]] = {}
 
-    def get_bin_access_cell(self, bin_id: str) -> Coordinate | None:
+        self._walkable = {c.pos.as_tuple(): c.pos for c in layout.cells if c.is_walkable}
+        self.blocked_cells: set[tuple[int, int]] = set()
+        self.stopped_robots: set[str] = set()
+
+    def bin_approaches(self, bin_id: str) -> list[Coordinate]:
         b = self.bins.get(bin_id)
-        if not b:
-            return None
-        # Walkway cell adjacent to shelf
-        bx, by = b.cell.x, b.cell.y
-        for dx, dy in [(0, 1), (0, -1), (1, 0), (-1, 0)]:
-            nx, ny = bx + dx, by + dy
-            # Check if cell exists in layout and is walkable
-            for c in self.layout.cells:
-                if c.pos.x == nx and c.pos.y == ny and c.is_walkable:
-                    return c.pos
-        return b.cell
+        if b is None:
+            return []
+        cells = []
+        for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            key = b.cell.x + dx, b.cell.y + dy
+            if key in self._walkable and key not in self.blocked_cells:
+                cells.append(self._walkable[key])
+        return cells
+
+    def get_bin_access_cell(self, bin_id: str) -> Coordinate | None:
+        return next(iter(self.bin_approaches(bin_id)), None)
 
     def get_task(self, task_id: str) -> Task | None:
         return self.tasks.get(task_id)
@@ -81,6 +90,10 @@ class TaskManager:
             and order.order_id in t.order_ids
             and t.sku_id is not None
         }
+        active_skus.update(
+            op.sku_id for queue in self.station_mgr.active_picks.values()
+            for op in queue if op.order_id == order.order_id
+        )
         for line in order.lines:
             if line.status == "PENDING" and line.sku_id not in active_skus:
                 return line
@@ -98,7 +111,7 @@ class TaskManager:
         if not access_cell:
             return None
 
-        task_id = f"TSK-FETCH-{uuid.uuid4().hex[:6]}"
+        task_id = f"TSK-FETCH-{len(self.tasks) + 1:06d}"
         task = Task(
             task_id=task_id,
             task_type=TaskType.FETCH_BIN,
@@ -184,7 +197,8 @@ class TaskManager:
         )
 
     def verify_unit_conservation(self) -> tuple[bool, int, int]:
-        """Conservation invariant: units in bins + in-flight + completed == initial."""
+        """Conservation invariant: units in bins + in-flight + completed == initial + replenishment received."""
         current_bins = sum(b.quantity for b in self.bins.values())
         current_total = current_bins + self.units_in_flight + self.units_completed
-        return (current_total == self.initial_total_units, current_total, self.initial_total_units)
+        expected = self.initial_total_units + self.units_received
+        return (current_total == expected, current_total, expected)

@@ -1,0 +1,6 @@
+# Continuous, stochastic demand for a six-unit interactive floor.
+profile_name: live
+base_arrival_rate_per_hour: 185
+opening_orders: 4
+mean_items: 1.65
+max_items: 4

@@ -60,6 +60,16 @@ class SyntheticDemandEngine(OrderSource):
         }
         self.overlays: dict[str, dict[str, Any]] = self.profile_data.get("overlays", {})
 
+        self.mean_items = float(self.profile_data.get("mean_items", 3.5))
+        self.max_items = int(self.profile_data.get("max_items", 8))
+        self.opening_orders = int(self.profile_data.get("opening_orders", 0))
+        if (
+            not 0 < self.mean_items <= 32
+            or not 1 <= self.max_items <= 32
+            or not 0 <= self.opening_orders <= 100
+        ):
+            raise ValueError("Demand profile basket or opening volume out of range")
+
         # Build SKU selection probability distribution based on popularity rank
         if self.skus:
             # P(sku) ~ 1 / rank^0.8
@@ -85,10 +95,10 @@ class SyntheticDemandEngine(OrderSource):
         self.overlay_multiplier = 1.0
         self.overlay_remaining_ticks = 0
 
-    def _create_synthetic_order(self, current_tick: int = 0, priority: int = 5) -> Order:
+    def _create_synthetic_order(self, current_tick: int = 0, priority: int | None = 5) -> Order:
         self.order_counter += 1
         order_id = f"ORD-{self.order_counter:06d}"
-        basket_size = int(np.clip(self.rng.poisson(lam=3.5), 1, 8))
+        basket_size = int(np.clip(self.rng.poisson(lam=self.mean_items), 1, self.max_items))
         chosen_sku_indices = self.rng.choice(
             len(self.skus),
             size=basket_size,
@@ -100,6 +110,8 @@ class SyntheticDemandEngine(OrderSource):
             sku = self.skus[idx]
             qty = int(self.rng.integers(1, 3))
             lines.append(OrderLine(sku_id=sku.sku_id, quantity=qty))
+        if priority is None:
+            priority = 5 if self.rng.uniform(0.0, 1.0) < self.urgent_share else 1
         sla_tier = "express" if priority >= 5 else "standard"
         sla_ticks = int((10 if priority >= 5 else 20) * 60 * self.tick_hz)
         deadline_tick = current_tick + sla_ticks
@@ -124,7 +136,9 @@ class SyntheticDemandEngine(OrderSource):
         self._queued_immediate_orders.extend(burst)
         return burst
 
-    def trigger_rush(self, multiplier: float = 2.5, duration_s: int = 300, burst_count: int = 6) -> None:
+    def trigger_rush(
+        self, multiplier: float = 2.5, duration_s: int = 300, burst_count: int = 6
+    ) -> None:
         """Trigger an immediate demand rush with both overlay multiplier and immediate order burst."""
         self.apply_overlay(
             name="rush",
@@ -166,52 +180,10 @@ class SyntheticDemandEngine(OrderSource):
         # Sample Poisson arrivals
         arrival_count = int(self.rng.poisson(lam=lambda_tick))
 
-        for _ in range(arrival_count):
-            self.order_counter += 1
-            order_id = f"ORD-{self.order_counter:06d}"
-
-            # Sample basket size (1 to 8 items, mean ~3.5)
-            basket_size = int(np.clip(self.rng.poisson(lam=3.5), 1, 8))
-
-            # Sample SKUs
-            chosen_sku_indices = self.rng.choice(
-                len(self.skus),
-                size=basket_size,
-                replace=(basket_size > len(self.skus)),
-                p=self.sku_probabilities,
-            )
-
-            lines: list[OrderLine] = []
-            for idx in chosen_sku_indices:
-                sku = self.skus[idx]
-                qty = int(self.rng.integers(1, 3))  # 1 or 2 units
-                lines.append(OrderLine(sku_id=sku.sku_id, quantity=qty))
-
-            # SLA tier and priority
-            is_urgent = bool(self.rng.uniform(0.0, 1.0) < self.urgent_share)
-            if is_urgent:
-                sla_tier = "express"
-                priority = 5
-                # 10 minute SLA
-                sla_ticks = int(10 * 60 * self.tick_hz)
-            else:
-                sla_tier = "standard"
-                priority = 1
-                # 20 minute SLA
-                sla_ticks = int(20 * 60 * self.tick_hz)
-
-            deadline_tick = current_tick + sla_ticks
-
-            order = Order(
-                order_id=order_id,
-                lines=lines,
-                status=OrderStatus.QUEUED,
-                priority=priority,
-                created_tick=current_tick,
-                deadline_tick=deadline_tick,
-                at_risk=False,
-                sla_tier=sla_tier,
-            )
-            new_orders.append(order)
-
+        # Drain once on first poll, even when the first step is tick 1.
+        arrival_count += self.opening_orders
+        self.opening_orders = 0
+        new_orders.extend(
+            self._create_synthetic_order(current_tick, priority=None) for _ in range(arrival_count)
+        )
         return new_orders
