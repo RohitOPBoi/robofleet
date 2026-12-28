@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-from contextlib import suppress
 from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -24,7 +23,7 @@ class WebSocketClientSession:
         self.ws = ws
         self.client_id = client_id
         self.last_seq: int = 0
-        self._pending_delta: dict[str, Any] | None = None
+        self._send_lock = asyncio.Lock()
         self._queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=20)
 
     async def send_envelope(
@@ -42,7 +41,8 @@ class WebSocketClientSession:
             "tick": tick,
             "payload": payload,
         }
-        await self.ws.send_text(json.dumps(message))
+        async with self._send_lock:
+            await self.ws.send_text(json.dumps(message))
 
     async def enqueue_delta(self, delta_payload: dict[str, Any], seq: int, tick: int) -> None:
         message = {
@@ -52,18 +52,36 @@ class WebSocketClientSession:
             "tick": tick,
             "payload": delta_payload,
         }
-        # Backpressure handling: if queue is full, drop oldest delta (coalescing to newest state)
+        # Under backpressure retain the newest complete collections, plus any
+        # control changes. The two initialization frames must always arrive first.
         if self._queue.full():
-            with suppress(asyncio.QueueEmpty):
-                self._queue.get_nowait()
-        await self._queue.put(message)
+            pending = [self._queue.get_nowait() for _ in range(self._queue.qsize())]
+            latest: dict[str, Any] = {}
+            for item in pending:
+                if item["type"] == "delta":
+                    latest.update(item["payload"])
+                else:
+                    self._queue.put_nowait(item)
+            message["payload"] = latest | delta_payload
+        self._queue.put_nowait(message)
+
+    def replace_world(
+        self, world: dict[str, Any], snapshot: dict[str, Any], seq: int, tick: int
+    ) -> None:
+        while not self._queue.empty():
+            self._queue.get_nowait()
+        for kind, payload in (("static_world", world), ("snapshot", snapshot)):
+            self._queue.put_nowait(
+                {"v": "1.0.0", "type": kind, "payload": payload, "seq": seq, "tick": tick}
+            )
 
     async def send_worker(self) -> None:
         """Worker task draining the queue to the client WebSocket."""
         try:
             while True:
                 msg = await self._queue.get()
-                await self.ws.send_text(json.dumps(msg))
+                async with self._send_lock:
+                    await self.ws.send_text(json.dumps(msg))
                 self.last_seq = msg.get("seq", self.last_seq)
         except (WebSocketDisconnect, asyncio.CancelledError):
             pass
@@ -87,11 +105,6 @@ class WebSocketManager:
         await ws.accept()
         session = WebSocketClientSession(ws=ws, client_id=client_id)
 
-        async with self._lock:
-            self._clients[client_id] = session
-            task = asyncio.create_task(session.send_worker())
-            self._client_tasks[client_id] = task
-
         # Handshake Phase 1: hello
         await session.send_envelope(
             envelope_type="hello",
@@ -114,25 +127,38 @@ class WebSocketManager:
             tick=self.engine.clock.tick,
         )
 
-        # Handshake Phase 2: static_world
-        static_world = self.engine.get_static_world()
-        await session.send_envelope(
-            envelope_type="static_world",
-            payload=static_world.model_dump(),
-            seq=self.engine.seq,
-            tick=self.engine.clock.tick,
-        )
+        # Register only after hello. The first two frames enter the same FIFO as
+        # subsequent updates, so a delta can never overtake an initial snapshot.
+        async with self._lock:
+            self._clients[client_id] = session
+            task = asyncio.create_task(session.send_worker())
+            self._client_tasks[client_id] = task
 
-        # Handshake Phase 3: full snapshot
-        dynamic_state = self.engine.get_dynamic_state()
-        await session.send_envelope(
-            envelope_type="snapshot",
-            payload=dynamic_state.model_dump(),
-            seq=self.engine.seq,
-            tick=self.engine.clock.tick,
-        )
-
+            self._queue_world(session)
         return session
+
+    def _controls(self) -> dict[str, Any]:
+        return {"paused": self.pacer.is_paused, "speed_multiplier": self.pacer.speed_multiplier}
+
+    def _queue_world(self, session: WebSocketClientSession) -> None:
+        session.replace_world(
+            self.engine.get_static_world().model_dump(),
+            self.engine.get_dynamic_state().model_dump() | self._controls(),
+            self.engine.seq,
+            self.engine.clock.tick,
+        )
+
+    async def broadcast_world(self) -> None:
+        async with self._lock:
+            for session in self._clients.values():
+                self._queue_world(session)
+
+    async def broadcast_controls(self) -> None:
+        async with self._lock:
+            for session in self._clients.values():
+                await session.enqueue_delta(
+                    self._controls(), self.engine.seq, self.engine.clock.tick
+                )
 
     async def disconnect(self, client_id: str) -> None:
         async with self._lock:
@@ -160,7 +186,7 @@ class WebSocketManager:
                 dynamic_state = self.engine.get_dynamic_state()
                 await session.send_envelope(
                     envelope_type="snapshot",
-                    payload=dynamic_state.model_dump(),
+                    payload=dynamic_state.model_dump() | self._controls(),
                     seq=self.engine.seq,
                     tick=self.engine.clock.tick,
                 )
@@ -175,13 +201,16 @@ class WebSocketManager:
             if hasattr(self.orchestrator, "step_nonblocking"):
                 recent_decision = await self.orchestrator.step_nonblocking(dynamic_state.tick)
                 if hasattr(self.orchestrator, "pop_updated_decisions"):
-                    decision_updates = [d.model_dump() for d in self.orchestrator.pop_updated_decisions()]
+                    decision_updates = [
+                        d.model_dump() for d in self.orchestrator.pop_updated_decisions()
+                    ]
             elif getattr(self.orchestrator, "enabled", False):
                 recent_decision = await self.orchestrator.step(dynamic_state.tick)
 
         delta_payload: dict[str, Any] = {
             "sim_time_ms": self.engine.clock.sim_time_ms,
             "tick": dynamic_state.tick,
+            **self._controls(),
             "robots": [r.model_dump() for r in dynamic_state.robots],
             "orders": [o.model_dump() for o in dynamic_state.orders],
             "alerts": [a.model_dump() for a in dynamic_state.alerts],
