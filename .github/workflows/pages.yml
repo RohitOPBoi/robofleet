@@ -1,4 +1,4 @@
-name: Publish recorded night shift
+name: Publish fleet showcase and recorded replay
 on:
   workflow_dispatch:
   push:
