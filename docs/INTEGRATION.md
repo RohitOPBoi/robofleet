@@ -1,4 +1,4 @@
-# RoboFleet Data & Systems Integration Guide (CA-2)
+# RoboFleet Data & Systems Integration Guide
 
 This document provides technical operations and engineering teams with the complete specification for connecting commercial order streams to the RoboFleet Digital Twin and Autonomous Command Centre.
 
@@ -54,10 +54,10 @@ Ideal for zero-risk pre-pilot testing, throughput evaluation, and baseline bench
   2. *Grouped Tick Batch Export*: Rows with `order_id`, `arrival_tick`, `sku_ids`, `quantities`, `priority`, `deadline_tick`.
 - **CLI Invocations**:
   ```bash
-  # Run 1 hour of simulation driven by customer CSV
+  # Run 1 hour of simulation driven by a customer CSV export
   robofleet run --scenario standard --duration 3600 \
     --set orders.adapter=csv_replay \
-    --set orders.csv_file=examples/customer_orders_sample.csv
+    --set orders.csv_file=/path/to/orders.csv
   ```
 
 ### Path 2: Live Webhook Order Ingestion (`/api/orders/webhook`)
@@ -104,39 +104,20 @@ Extracts mathematical parameters from messy historical order exports and synthes
 
 ---
 
-## 3. Worked End-to-End Example: Customer Export Calibration & Replay
+## 3. Calibration & Replay Workflow
 
-To verify this flow end-to-end on a clean machine:
+Supply your own historical order CSV export to calibrate and replay:
 
-1. **Inspect Sample Customer Export**:
-   View `examples/customer_orders_sample.csv` (contains 527 order lines representing 251 orders across 50 SKUs over a 24-hour cycle).
+```bash
+uv run python -m robofleet.cli calibrate \
+  --file /path/to/orders.csv \
+  --out config/calibrated_profile.yaml \
+  --report reports/calibration_report.md
 
-2. **Run Calibration Tool**:
-   ```bash
-   uv run python -m robofleet.cli calibrate \
-     --file examples/customer_orders_sample.csv \
-     --out examples/calibrated_profile.yaml \
-     --report examples/calibration_report.md
-   ```
-
-3. **Examine Calibration Outputs**:
-   - `examples/calibrated_profile.yaml` contains the fitted diurnal arrival curve and basket size distributions.
-   - `examples/calibration_report.md` confirms 527 rows processed, 0 anomalies, and an average arrival rate of 10.46 orders/hr peaking at hour 17:00 (8.8% daily volume share).
-
-4. **Run Replay in Digital Twin**:
-   ```bash
-   uv run python -m robofleet.cli run --scenario standard --duration 600 \
-     --set orders.adapter=csv_replay \
-     --set orders.csv_file=examples/customer_orders_sample.csv
-   ```
-
-5. **Compare Before & After KPIs**:
-   | Evaluation Metric | Baseline Synthetic | Customer Replay (`customer_orders_sample.csv`) |
-   |---|---|---|
-   | Ingestion Mode | Continuous Synthetic Demand | Transactional CSV Replay |
-   | Arrival Pattern | Flat Uniform Poisson | Diurnal Curve Peak (17:00–20:00) |
-   | Collision Safety Rate | 0.00 | 0.00 |
-   | Deadlock Count | 0 | 0 |
+uv run python -m robofleet.cli run --scenario standard --duration 600 \
+  --set orders.adapter=csv_replay \
+  --set orders.csv_file=/path/to/orders.csv
+```
 
 ---
 

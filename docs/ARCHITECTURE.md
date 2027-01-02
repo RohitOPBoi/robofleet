@@ -1,4 +1,4 @@
-# RoboFleet Architecture — Phase 1, 2, 3, 4 & 5: Streaming Core, 3D Twin & AI Operations Brain
+# RoboFleet Architecture — Streaming Core, 3D Twin & AI Operations Brain
 
 ## 1. System Overview & Boundaries
 

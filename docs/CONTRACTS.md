@@ -1,4 +1,4 @@
-# RoboFleet Contracts & Evolution — Phase 2, 3, 4 & 5
+# RoboFleet Contracts & Evolution
 
 ## 1. Version Changelog
 

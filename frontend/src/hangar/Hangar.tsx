@@ -22,10 +22,7 @@ import "@fontsource-variable/nunito-sans/index.css";
 import "../console.css";
 import "./hangar.css";
 
-const sample = import.meta.env.VITE_STATIC_DEMO === "true";
-const Console = sample
-  ? lazy(() => import("../SampleDesk"))
-  : lazy(() => import("../App"));
+const Console = lazy(() => import("../App"));
 const url = (name: string) =>
   import.meta.env.BASE_URL + "fleet/" + name + ".webp";
 
@@ -154,7 +151,7 @@ export default function Hangar() {
           </button>
         </nav>
         <a href="#app">
-          {sample ? "Open replay" : "Command centre"} <ArrowUpRight size={18} />
+          Command centre <ArrowUpRight size={18} />
         </a>
       </header>
       <div className="bay-main">
@@ -290,7 +287,7 @@ export default function Hangar() {
           </span>
           <span>
             Concept models <MoveHorizontal size={16} />{" "}
-            {sample ? "Recorded replay" : "Live simulator"} available
+            Live simulator available
           </span>
         </div>
         <div className="bay-cast">

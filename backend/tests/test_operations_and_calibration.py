@@ -1,4 +1,4 @@
-"""RoboFleet Phase 7 Flagship Acceptance Tests (P7-A1 to P7-A9).
+"""Operations Acceptance Tests.
 Validates health checks, Prometheus metrics, diagnostics, security middleware,
 recording replay, customer calibration, and webhook integration.
 """
@@ -191,9 +191,13 @@ def test_recording_and_deterministic_replay(test_stack, tmp_path):
             target_rec.unlink()
 
 
-def test_customer_calibration_tool():
-    csv_file = Path("examples/customer_orders_sample.csv")
-    assert csv_file.exists(), "Customer orders sample CSV must exist"
+def test_customer_calibration_tool(tmp_path: Path):
+    csv_file = tmp_path / "customer_orders.csv"
+    rows = ["order_id,timestamp,sku_id,quantity"]
+    for i in range(40):
+        hour = i % 24
+        rows.append(f"ORD-{i:04d},2026-01-10T{hour:02d}:15:00Z,SKU-{(i % 10) + 1:04d},{(i % 3) + 1}")
+    csv_file.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
     records, stats = parse_customer_csv(csv_file)
     assert len(records) > 0

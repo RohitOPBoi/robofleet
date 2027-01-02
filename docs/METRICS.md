@@ -1,4 +1,4 @@
-# RoboFleet Metrics & Operations KPI Engine (CA-7)
+# RoboFleet Metrics & Operations KPI Engine
 
 This document specifies the operational KPIs, mathematical definitions, cycle-time percentile derivations, and the WareMax delay attribution decomposition (Phase 3).
 

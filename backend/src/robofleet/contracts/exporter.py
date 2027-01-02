@@ -1,4 +1,4 @@
-"""Tool to export JSON Schemas and sample payloads to contracts/jsonschema/ and contracts/examples/."""
+"""Export JSON Schemas for RoboFleet contracts to contracts/jsonschema/."""
 
 from __future__ import annotations
 

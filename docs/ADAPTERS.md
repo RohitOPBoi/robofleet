@@ -72,12 +72,12 @@ RoboFleet decouples order generation from simulation execution through the `Orde
 
 ---
 
-## 3. Switching Adapters via Config (CD-4)
+## 3. Switching Adapters via Config
 
 To switch between adapters, no code edits are required. Simply update `scenarios/*.yaml` or supply command-line overrides:
 ```bash
 # Run with CSV replay
-python -m robofleet.cli serve --set orders.adapter=csv_replay --set orders.csv_file=scenarios/sample_orders.csv
+python -m robofleet.cli serve --set orders.adapter=csv_replay --set orders.csv_file=/path/to/orders.csv
 
 # Run with Webhook Ingest
 python -m robofleet.cli serve --set orders.adapter=webhook

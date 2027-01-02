@@ -1,4 +1,4 @@
-# RoboFleet Extension Guide (Change Drills CD-1 to CD-9)
+# RoboFleet Extension Guide
 
 This guide documents the exact, minimal-step procedures for extending RoboFleet along the declared change axes without modifying core simulation logic.
 

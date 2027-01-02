@@ -29,8 +29,8 @@ RUN uv pip install --system --no-cache -e .
 COPY backend/ ./backend/
 COPY rules/ ./rules/
 COPY scenarios/ ./scenarios/
-COPY runs/ ./runs/
-COPY examples/ ./examples/
+COPY profiles/ ./profiles/
+COPY prompts/ ./prompts/
 
 # Copy built frontend static bundle from Stage 1
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist

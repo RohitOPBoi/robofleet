@@ -66,9 +66,17 @@ def test_demand_engine_overlay_increases_rate():
     )
 
 
-def test_csv_replay_adapter_valid_and_release():
-    csv_path = "scenarios/sample_orders.csv"
-    adapter = CsvReplayOrderSource(csv_path=csv_path, tick_hz=10)
+def test_csv_replay_adapter_valid_and_release(tmp_path: Path):
+    csv_file = tmp_path / "orders.csv"
+    csv_file.write_text(
+        "order_id,arrival_tick,sku_ids,quantities,priority,deadline_tick\n"
+        "ORD-CSV-001,10,SKU-0001;SKU-0002,1;2,2,500\n"
+        "ORD-CSV-002,25,SKU-0003,1,1,600\n"
+        "ORD-CSV-003,50,SKU-0004,1,1,700\n"
+        "ORD-CSV-004,80,SKU-0005,1,3,800\n",
+        encoding="utf-8",
+    )
+    adapter = CsvReplayOrderSource(csv_path=str(csv_file), tick_hz=10)
 
     # At tick 0, no orders released
     assert len(adapter.poll_orders(0)) == 0

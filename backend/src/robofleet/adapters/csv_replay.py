@@ -1,4 +1,4 @@
-"""CSV Replay Order Source Adapter (CA-2).
+"""CSV Replay Order Source Adapter.
 Replays real or exported historical dark store orders from a CSV file.
 Supports both native tick-based order CSVs and standard customer timestamped order line exports.
 """
@@ -19,7 +19,7 @@ class CsvReplayOrderSource(OrderSource):
 
     def __init__(
         self,
-        csv_path: str = "scenarios/sample_orders.csv",
+        csv_path: str,
         speed_factor: float = 1.0,
         tick_hz: int = 10,
     ) -> None:

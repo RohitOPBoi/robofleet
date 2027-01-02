@@ -1,4 +1,4 @@
-# RoboFleet Empirical Assumptions & Scientific Basis (Phases 2, 3, & 4)
+# RoboFleet Empirical Assumptions & Scientific Basis
 
 ## 1. Demand Modeling Assumptions
 

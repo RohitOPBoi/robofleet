@@ -20,13 +20,13 @@ wheels/
 .installed.cfg
 *.egg
 
-# Virtual Environments
+# Virtual environments
 .venv/
 env/
 venv/
 ENV/
 
-# Testing & Quality
+# Testing & quality
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
@@ -46,48 +46,19 @@ pnpm-debug.log*
 
 # Environment and secrets
 .env
-.env.local
-.env.*.local
+.env.*
 *.pem
 *.key
 
-# Output artifacts & recordings
+# Local run outputs & generated reports
 runs/
+reports/
 *.log
+*.tmp
 
-# Generated benchmark & evaluation reports
-reports/compare-*
-reports/eval-*
-reports/screens/verify_*
-reports/screens/harsh_audit_*
-reports/screens/live_audit_*
-reports/screens/ui_verified_*
-
-# Local AI agent tooling & planning
-.claude/
-.planning/
-
-# OS
+# OS & editor
 .DS_Store
 Thumbs.db
 Desktop.ini
-
-# Local tooling, generated captures and planning archives
-.env.*
-!.env.example
-reports/screens/
-.codex/
-.cursor/
-.agents/
-.gemini/
-AGENTS.md
-CLAUDE.md
-GEMINI.md
-SKILL.md
-docs/playbook/
-docs/phase*-report.md
-docs/PHASES.md
-docs/PROMPTS.md
 .vscode/
 .idea/
-*.tmp

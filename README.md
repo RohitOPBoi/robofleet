@@ -12,8 +12,6 @@ The hangar introduces the fleet. The live floor below shows the robots handling 
 
 [Explore the hangar locally](http://127.0.0.1:8190/) · [Open the command centre](http://127.0.0.1:8190/#app)
 
-Both links use the server below. The [Pages workflow](.github/workflows/pages.yml) publishes a recorded demo once GitHub Pages is enabled for Actions.
-
 ## What you can do
 
 - Choose a unit, rotate its model and test its mechanism. Switch to **Fleet floor** to see the team at work.
@@ -58,20 +56,20 @@ The server defaults to [live.yaml](scenarios/live.yaml). Six robots start with f
 Layout edits last for the server session, including simulation restarts. A server restart reloads the scenario file. Read the [editor guide](docs/UI.md) before changing a shared floor.
 
 <details>
-<summary>Tests and demo data</summary>
+<summary>Tests</summary>
 
 Build the frontend first. Install Chromium with `uv run --extra dev python -m playwright install chromium`, then run `uv run --extra dev python -m pytest -q`.
 
-The hangar demonstrates the four models independently. In the live warehouse, the models share one routing and handling system. Their different appearances do not affect task eligibility. The static build uses `VITE_STATIC_DEMO=true` and opens a read-only replay. [The sample](frontend/src/shift.json) contains selected fields from standard-scenario WebSocket snapshots. Each robot row holds its ID, column, row, state and battery percentage rounded to one decimal place.
+The hangar displays the four models independently. In the live warehouse, the models share one routing and handling system. Their different appearances do not affect task eligibility.
 
 </details>
 
 ## Project layout
 
 - [Backend](backend/src/robofleet/) contains the simulator, planners, API and CLI.
-- [Frontend](frontend/src/) contains the React 18 hangar and Three.js command centre.
+- [Frontend](frontend/src/) contains the React hangar and Three.js command centre.
 - [Scenarios](scenarios/), [rules](rules/) and [prompts](prompts/) supply runtime inputs.
-- [Contracts](contracts/) contains schemas and example payloads. See the [architecture guide](docs/ARCHITECTURE.md) and [API reference](docs/API.md).
+- [Contracts](contracts/jsonschema/) contains JSON Schemas. See the [architecture guide](docs/ARCHITECTURE.md) and [API reference](docs/API.md).
 
 ## Limitations
 

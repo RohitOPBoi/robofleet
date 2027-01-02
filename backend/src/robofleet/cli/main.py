@@ -9,7 +9,7 @@ import sys
 from typing import Any
 
 from robofleet.config.loader import explain_config, load_config
-from robofleet.contracts.exporter import export_all_schemas, export_sample_payloads
+from robofleet.contracts.exporter import export_all_schemas
 from robofleet.layout.ascii_loader import load_ascii_layout
 from robofleet.layout.generator import generate_parametric_layout
 from robofleet.layout.renderer import render_ascii_layout
@@ -105,7 +105,6 @@ def cmd_validate_layout(args: argparse.Namespace) -> int:
 
 def cmd_export_schemas(args: argparse.Namespace) -> int:
     exported = export_all_schemas()
-    export_sample_payloads()
     print(f"Successfully exported {len(exported)} JSON Schemas to contracts/jsonschema/")
     return 0
 
@@ -185,23 +184,33 @@ def cmd_drills(args: argparse.Namespace) -> int:
     print(
         "\n[CD-4] Switch order source demand_engine -> csv_replay via config (Limit: 0 code files)..."
     )
+    import tempfile
+    from pathlib import Path
+
     import robofleet.adapters  # noqa: F401
     from robofleet.registry.generic import order_source_registry
 
-    cfg_csv_order, _ = load_config(
-        cli_overrides=[
-            "orders.adapter=csv_replay",
-            "orders.csv_file=scenarios/sample_orders.csv",
-        ]
-    )
-    assert cfg_csv_order.orders.adapter == "csv_replay"
-    order_src = order_source_registry.create(
-        {
-            "type": cfg_csv_order.orders.adapter,
-            "params": {"csv_path": cfg_csv_order.orders.csv_file},
-        }
-    )
-    assert order_src is not None
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_csv = Path(tmp_dir) / "orders.csv"
+        tmp_csv.write_text(
+            "order_id,arrival_tick,sku_ids,quantities,priority,deadline_tick\n"
+            "ORD-001,10,SKU-0001,1,1,500\n",
+            encoding="utf-8",
+        )
+        cfg_csv_order, _ = load_config(
+            cli_overrides=[
+                "orders.adapter=csv_replay",
+                f"orders.csv_file={tmp_csv.as_posix()}",
+            ]
+        )
+        assert cfg_csv_order.orders.adapter == "csv_replay"
+        order_src = order_source_registry.create(
+            {
+                "type": cfg_csv_order.orders.adapter,
+                "params": {"csv_path": cfg_csv_order.orders.csv_file},
+            }
+        )
+        assert order_src is not None
     print(
         f"  PASS: 0 code files touched. Successfully instantiated {cfg_csv_order.orders.adapter} from config."
     )

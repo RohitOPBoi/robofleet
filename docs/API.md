@@ -1,4 +1,4 @@
-# RoboFleet Streaming API and WebSocket Protocol Specification (Phase 2)
+# RoboFleet Streaming API and WebSocket Protocol Specification
 
 ## 1. Overview
 

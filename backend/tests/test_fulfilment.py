@@ -1,15 +1,15 @@
-"""Phase 3 Fulfilment & Fleet Engine Acceptance Tests (P3-A1 through P3-A14).
+"""Fulfilment & Fleet Engine Tests.
 
 Verifies:
 - End-to-end fulfilment lifecycle (RECEIVED -> PLANNED -> RETRIEVING -> AT_STATION -> PICKING -> CONSOLIDATING -> PACKED -> READY_FOR_DISPATCH -> HANDED_OVER)
-- Unit conservation: initial units == bins + in_flight + completed units (P3-A2)
-- Zero order mixing & multi-line consolidation integrity (P3-A2)
-- Zero orphan tasks (P3-A2)
-- Safety: zero collisions, zero unresolved deadlocks with reservation_astar (P3-A3)
-- Determinism across runs (P3-A4)
-- Delay attribution sum strictly equals total lateness ticks within rounding (P3-A8)
-- Dynamic fleet resizing without orphaned tasks or crashes (P3-A10)
-- KPI definitions verified against deterministic hand-calculation (P3-A7)
+- Unit conservation: initial units == bins + in_flight + completed units
+- Zero order mixing & multi-line consolidation integrity
+- Zero orphan tasks
+- Safety: zero collisions, zero unresolved deadlocks with reservation_astar
+- Determinism across runs
+- Delay attribution sum strictly equals total lateness ticks within rounding
+- Dynamic fleet resizing without orphaned tasks or crashes
+- KPI definitions verified against deterministic hand-calculation
 """
 
 from __future__ import annotations

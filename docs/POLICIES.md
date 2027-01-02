@@ -1,4 +1,4 @@
-# Declarative Policy Rules Reference (Phase 5)
+# Declarative Policy Rules Reference
 
 All operational constraints in RoboFleet are governed by declarative YAML policies evaluated by the `RuleEngine` (`backend/src/robofleet/rules/engine.py`). Rules are organized into four scopes:
 1. `placement`: SKU storage and inventory slotting.

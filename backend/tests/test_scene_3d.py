@@ -1,10 +1,10 @@
-"""Unit tests for Phase 4 3D Experience (CD-2, CD-4a, CD-9, P4-A2, P4-A5, P4-A7).
+"""Unit tests for 3D scene interpolation, camera tours, layout extraction, and asset registry.
 Tests:
-- P4-A5: Sub-tick motion progress interpolation & heading vector math
-- P4-A7: Cinematic tour cosine easing & waypoint distance bounds
-- P4-A2: Layout cell extraction for all 3 standard presets & custom ASCII layout
-- CD-4a: Robot asset registry extensibility (registering custom robot kind in <= 2 files)
-- CD-9: Configurable camera waypoints & lighting presets
+- Sub-tick motion progress interpolation & heading vector math
+- Cinematic tour cosine easing & waypoint distance bounds
+- Layout cell extraction for standard presets & custom ASCII layout
+- Robot asset registry extensibility
+- Configurable camera waypoints & lighting presets
 """
 
 import math

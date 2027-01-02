@@ -1,4 +1,4 @@
-# RoboFleet Configuration Guide — Phase 1 & 2
+# RoboFleet Configuration Guide
 
 ## 1. Configuration Layering Order
 
@@ -17,7 +17,7 @@ Configuration is loaded through a 4-tier precedence hierarchy:
 orders:
   adapter: demand_engine                # demand_engine | csv_replay | webhook
   demand_profile: profiles/standard_evening.yaml # Diurnal profile YAML
-  csv_file: scenarios/sample_orders.csv # Replay orders CSV
+  csv_file: null # Path to orders CSV when adapter is csv_replay
   at_risk_threshold_ticks: 150         # Ticks before deadline to flag at_risk (15s at 10Hz)
   history_limit: 500                   # Retained finished orders
   rush_multiplier: 1.0                 # Demand burst factor

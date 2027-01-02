@@ -259,8 +259,10 @@ class SimEngine:
                 rush_multiplier=orders_cfg.rush_multiplier,
             )
         elif orders_cfg.adapter == "csv_replay":
+            if not orders_cfg.csv_file:
+                raise ValueError("orders.csv_file must be set when orders.adapter='csv_replay'")
             return CsvReplayOrderSource(
-                csv_path=orders_cfg.csv_file or "scenarios/sample_orders.csv",
+                csv_path=orders_cfg.csv_file,
                 tick_hz=self.config.timing.tick_hz,
             )
         elif orders_cfg.adapter == "webhook":
